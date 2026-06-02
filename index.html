@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GEN-SMART Generator Asesmen Pendidik</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Quicksand -->
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #f8fafc;
+            background-image: url('https://i.imgur.com/rQgDTWM.jpeg');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            min-height: 100vh;
+            scroll-behavior: smooth;
+        }
+        
+        .bg-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(30, 58, 138, 0.75); 
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            z-index: -1;
+        }
+
+        .font-edutech {
+            font-family: 'Quicksand', sans-serif;
+        }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; }
+
+        @media print {
+            .no-print { display: none !important; }
+            .print-area { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 !important; width: 100% !important; display: block !important; }
+            body { background: none !important; background-color: white !important; }
+            .bg-overlay { display: none !important; }
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        select { white-space: normal !important; word-wrap: break-word !important; height: auto !important; }
+        select option { white-space: normal; padding: 8px; font-weight: 600; }
+        select optgroup { font-weight: 800; color: #1e3a8a; background-color: #f1f5f9; padding: 5px; }
+        
+        input[type="checkbox"].accent-blue, input[type="radio"].accent-blue {
+            accent-color: #2563eb;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased relative flex flex-col min-h-screen">
+    
+    <div class="bg-overlay"></div>
+    <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-2 no-print"></div>
+
+    <div id="app" class="relative z-10 flex-grow w-full"></div>
+
+    <div class="text-center py-6 mt-auto text-white drop-shadow-md font-medium text-xs sm:text-sm no-print relative z-10 w-full">
+        Ide Pengembang oleh: <strong class="font-bold">Desi Susanti SMA Negeri 1 Sendawar</strong>
+    </div>
+
+    <script>
+        // --- SAFE STORAGE WRAPPER (SANGAT PENTING UNTUK GOOGLE SITES) ---
+        function safeSetStorage(key, value) {
+            try { localStorage.setItem(key, value); } 
+            catch (e) { console.warn('Penyimpanan lokal diblokir oleh browser.'); }
+        }
+
+        function safeGetStorage(key) {
+            try { return localStorage.getItem(key); } 
+            catch (e) { return null; }
+        }
+
+        // --- SISTEM NOTIFIKASI TOAST ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            
+            const toast = document.createElement('div');
+            let bgColor, iconName;
+            
+            if (type === 'error') { bgColor = 'bg-red-600'; iconName = 'alert-circle'; } 
+            else if (type === 'success') { bgColor = 'bg-emerald-600'; iconName = 'check-circle'; } 
+            else { bgColor = 'bg-blue-600'; iconName = 'info'; }
+
+            toast.className = `${bgColor} text-white px-5 py-3.5 rounded-xl shadow-xl transform transition-all duration-300 translate-x-full opacity-0 flex items-center gap-3 text-sm font-bold border border-white/20 max-w-sm`;
+            toast.innerHTML = `<i data-lucide="${iconName}" class="w-5 h-5 shrink-0"></i> <span class="leading-snug">${message}</span>`;
+            
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => toast.classList.remove('translate-x-full', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+                setTimeout(() => { if (container.contains(toast)) container.removeChild(toast); }, 300);
+            }, 4000);
+        }
+
+        async function fetchWithBackoff(url, options, maxRetries = 3) {
+            const delays = [1000, 2000, 4000];
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        const errText = await response.text();
+                        throw new Error(`HTTP error! status: ${response.status}, details: ${errText}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        }
+
+        // --- DATABASE MAPEL DINAMIS ---
+        const DAFTAR_MAPEL = {
+            'SD': [ 'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika', 'Ilmu Pengetahuan Alam dan Sosial (IPAS)', 'Bahasa Inggris', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Seni Rupa', 'Seni Musik', 'Seni Tari', 'Seni Teater', 'Koding & AI', 'Muatan Lokal' ],
+            'SMP': [ 'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika', 'Ilmu Pengetahuan Alam (IPA)', 'Ilmu Pengetahuan Sosial (IPS)', 'Bahasa Inggris', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Informatika', 'Seni Rupa', 'Seni Musik', 'Seni Tari', 'Seni Teater', 'Prakarya', 'Muatan Lokal' ],
+            'SMA_E': [ 'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika', 'Ilmu Pengetahuan Alam (IPA)', 'Ilmu Pengetahuan Sosial (IPS)', 'Sejarah', 'Ekonomi', 'Bahasa Inggris', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Informatika', 'Seni dan Prakarya', 'Muatan Lokal' ],
+            'SMA_F': [
+                { group: 'Kelompok Mata Pelajaran Umum', items: ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Matematika', 'Bahasa Inggris', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Sejarah', 'Seni dan Prakarya'] },
+                { group: 'Mata Pelajaran Pilihan (MIPA)', items: ['Biologi', 'Kimia', 'Fisika', 'Matematika Tingkat Lanjut'] },
+                { group: 'Mata Pelajaran Pilihan (IPS & Humaniora)', items: ['Sosiologi', 'Ekonomi', 'Geografi', 'Antropologi'] },
+                { group: 'Mata Pelajaran Pilihan (Bahasa & Sastra)', items: ['Bahasa Indonesia Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut', 'Bahasa Arab', 'Bahasa Mandarin', 'Bahasa Jepang', 'Bahasa Korea', 'Bahasa Jerman', 'Bahasa Prancis'] },
+                { group: 'Mata Pelajaran Pilihan (Vokasi & Prakarya)', items: ['Informatika', 'Prakarya dan Kewirausahaan (PKWU)'] }
+            ]
+        };
+
+        // --- DATABASE REFERENSI TP LENGKAP SD/SMP/SMA ---
+        const TP_DATA = {
+            'Pendidikan Agama Islam dan Budi Pekerti': {
+                'A': [ 'Memahami huruf hijaiah dan harakatnya, huruf hijaiah bersambung.', 'Memahami Q.S. al-Fatihah, Q.S. al-Ikhlas, Q.S. an-Nas, Q.S. al-Falaq, Q.S. al- \'Asr, Q.S. an-Nasr, Q.S. al-Kausar.', 'Memahami rukun iman, iman kepada Allah Swt. dan para malaikat beserta tugasnya.', 'Memahami Asmaulhusna Ar-Rahman, Ar-Rahim, Al-Ahad, As-Samad.', 'Memahami dan mempraktikkan kalimah tayibah (basmalah dan hamdalah), ungkapan terima kasih kepada sesama, orang tua dan guru, pentingnya kebiasaan memberi.', 'Memahami dan membiasakan sikap percaya diri mengungkapkan pendapat, menghargai pendapat yang berbeda, mengerjakan tugas secara berkelompok, pentingnya mengenali kekurangan diri dan kelebihan temannya.', 'Memahami rukun Islam, kalimah syahadatain.', 'Memahami dan menerapkan tata cara bersuci (wudu dan tayamum), azan dan ikamah, salat fardu zikir dan doa setelah salat.', 'Memahami kisah keteladanan Nabi Adam a.s., Nabi Idris a.s., Nabi Nuh a.s., Nabi Muhammad saw.' ],
+                'B': [ 'Membaca, menulis, menghafal dan memahami pesan pokok Q.S. al-Fil, al-\'Alaq, al-Takātsur, Q.S. al-Hujurat/49:13, dan Q.S. al-Qari\'ah, Q.S. al-Bayyinah.', 'Membiasakan membaca Al-Qur\'an dengan tartil dalam kehidupan sehari-hari.', 'Memahami pesan pokok Hadis tentang salat berjamaah dan menjaga hubungan baik dengan sesama serta menerapkan dalam kehidupan sehari-hari.', 'Memahami sifat sifat Allah, meyakini dan mengimplementasikan keyakinannya dalam kehidupan sehari-hari.', 'Memahami Asmaul Husna al-Razzaq dan al-Wahhab, al-Kabir, al-Adhim, al-Quddus, As-Salam, dan al-Mukmin serta berakhlak Asmaul Husna dalam kehidupan sehari-hari.', 'Memahami iman kepada Kitab-kitab Allah, dan Rasul Allah, serta berperilaku terpuji sebagai cerminan keimanan yang dimiliki.', 'Memahami makna menghormati dan berbakti kepada orang tua dan guru, serta menerapkannya dalam kehidupan sehari-hari.', 'Memahami makna kalimah thayyibah subhanallah, masyaallah, insyaallah dan Allahu akbar serta membiasakan diri menerapkannya dalam kehidupan sehari-hari.', 'Memahami konsep keragaman sebagai sunnatullah agar saling mengenal sesama, mengenal norma yang ada di lingkungan sekitarnya dan lingkungan yang lebih luas, percaya diri mengungkapkan pendapat pribadi, memahami pentingnya musyawarah untuk mencapai kesepakatan dan pentingnya persatuan.', 'Memahami konsep puasa dan melaksanakan puasa dengan baik.', 'Memahami tata cara salat Jumat, duha, tahajud, rawātib qabliyah dan ba\'diyah dan dapat melaksanakannya dalam kehidupan sehari-hari.', 'Memahami konsep balig beserta tanda-tanda balig dalam pandangan ilmu fikih dan ilmu biologi, Tanggung jawab sebagai seorang balig dan menunjukkannya dalam kehidupan sehar-hari.', 'Menceritakan kondisi Arab pra-Islam, masa kanak-kanak, masa remaja Nabi Muhammad hingga diutus sebagai rasul, berdakwah agama Islam, peristiwa hijrah Nabi dan membangun Kota Madinah.' ],
+                'C': [ 'Memahami Q.S. Al-Ma\'un, Q.S. Ad-Duha.', 'Memahami Q.S. Al-Hujurat/49:3, Q.S. Ar-Rum/30:22, dan Q.S. An-Nisa/4:1.', 'Memahami Asmaulhusna Al-Qawiyyu, Al-Qayyum, Al-Muhyi, Al-Mumit, Al-Ba\'is, al-Gaffar, al-\'Afuw, al-Wahid, dan As-Samad.', 'Memahami Iman kepada hari akhir, qada dan qadar.', 'Memahami dialog antar agama dan kepercayaan, peluang dan tantangan dari keragaman di Indonesia, arti ideologi secara sederhana dan pandangan hidup, pentingnya menjaga kesatuan atas keberagaman, pentingnya introspeksi diri.', 'Memahami pentingnya pendapat yang logis, menerima perbedaan pendapat, dan menemukan titik kesamaan (kalimah sawa\'), dan peran manusia sebagai khalifah Allah di muka bumi.', 'Memahami zakat, infak, sedekah dan hadiah.', 'Memahami ketentuan haji, halal dan haram serta puasa sunnah.', 'Memahami ibrah dari kisah Nabi Muhammad saw. di masa separuh akhir kerasulannya dan kisah al-khulafā al-rāsyidin.' ],
+                'D': [ 'Memahami definisi Al-Quran dan Hadis Nabi serta posisinya sebagai sumber ajaran agama Islam.', 'Memahami dan menganalisis beberapa intelektual besar Islam dalam semangat keilmuannya.', 'Memahami dan mengaplikasikan pentingnya menjaga pelestarian alam dan lingkungan.', 'Memahami pentingnya verifikasi (tabayyun) informasi sehingga terhindar dari kebohongan dan berita palsu.', 'Memahami definisi toleransi dalam tradisi Islam berdasarkan ayat-ayat Al-Quran dan hadis-hadis Nabi.', 'Menganalisis berbagai dimensi keindahan dan seni dalam Islam termasuk ekspresi-ekspresinya.', 'Memahami kehidupan bermu\'amalah dan menjauhi riba.', 'Mengaplikasikan akhlak mulia dari kisah-kisah penting Bani Umayyah, Abbasiyyah, Turki Utsmani, Syafawi dan Mughal.' ],
+                'E': [ 'Menganalisis Q.S. al-Hujurat/49: 10 dan 12 serta hadis tentang kontrol diri (mujahadah an-nafs), prasangka baik (husnuzzan), dan persaudaraan (ukhuwah).', 'Menganalisis makna syu\'abul iman (cabang-cabang iman).', 'Menganalisis manfaat menghindari akhlak mazmumah.', 'Menganalisis implementasi fikih muamalah: asuransi, bank, dan koperasi syariah.' ],
+                'F': [ 'Menganalisis Q.S. Ali Imran/3: 190-191, dan Q.S. ar-Rahman/55: 33 serta hadis tentang berpikir kritis dan ilmu pengetahuan dan teknologi.', 'Menganalisis cabang iman: memenuhi janji, menyukuri nikmat, memelihara lisan, menutupi aib orang lain.', 'Menganalisis adab menggunakan media sosial dalam Islam.', 'Menganalisis ketentuan pernikahan dalam Islam.', 'Menganalisis sejarah perkembangan peradaban Islam di dunia.' ]
+            },
+            'Pendidikan Pancasila': {
+                'A': [ 'Mengenal bendera negara, lagu kebangsaan, lambang negara Garuda Pancasila, dan simbol Pancasila beserta sila-sila Pancasila.', 'Menerapkan nilai-nilai Pancasila di lingkungan keluarga.', 'Mengenal aturan di lingkungan keluarga.', 'Menunjukkan sikap serta mematuhi aturan di lingkungan keluarga.', 'Menceritakan contoh sikap mematuhi aturan di lingkungan keluarga.', 'Mengenal semboyan Bhinneka Tunggal Ika.', 'Mengidentifikasi dan menghargai identitas dirinya sesuai dengan jenis kelamin di lingkungan sekitar.', 'Mengidentifikasi dan menghargai identitas dirinya sesuai dengan hobi di lingkungan sekitar.', 'Mengidentifikasi dan menghargai identitas dirinya sesuai dengan bahasa di lingkungan sekitar.', 'Mengenal karakteristik lingkungan tempat tinggal dan sekolah, sebagai bagian dari wilayah Negara Kesatuan Republik Indonesia.', 'Menjaga lingkungan tempat tinggal dan sekolah.', 'Menceritakan perilaku kerja sama dalam keberagaman di lingkungan tempat tinggal dan sekolah.', 'Mempraktikkan bekerja sama menjaga lingkungan sekitar dalam keberagaman.' ],
+                'B': [ 'Menunjukkan sikap bangga menjadi anak Indonesia yang memiliki bahasa Indonesia sebagai bahasa persatuan di lingkungan sekitar.', 'Mengenal lingkungan tempat tinggal (RT, RW, dan desa/kelurahan) sebagai bagian tidak terpisahkan dari wilayah NKRI.', 'Memahami, mengidentifikasi, membuat, dan menerapkan aturan di sekolah dan lingkungan tempat tinggal.', 'Mengidentifikasi dan menerapkan hak yang didapat dan kewajiban sebagai anggota keluarga dan warga sekolah.', 'Menunjukkan dan mengidentifikasi makna sila-sila Pancasila dalam kehidupan sehari-hari.', 'Mengidentifikasi dan menghargai identitas dirinya sesuai dengan agama dan kepercayaan di lingkungan sekitar.', 'Mengidentifikasi dan meneladani karakter para perumus Pancasila.', 'Membedakan dan menghargai identitas keluarga dan teman-temannya sesuai budaya, suku bangsa, bahasa, agama dan kepercayaan di lingkungan sekitar.', 'Mengenal lingkungan tempat tinggal hingga tingkat kecamatan sebagai bagian wilayah NKRI.', 'Menerapkan makna sila-sila Pancasila dalam kehidupan sehari-hari.' ],
+                'C': [ 'Menguraikan makna nilai-nilai Pancasila sebagai dasar negara, dan pandangan hidup bangsa.', 'Menghubungkan sila-sila dalam Pancasila sebagai suatu kesatuan yang utuh.', 'Mengidentifikasi, menyajikan hasil identifikasi, dan menerapkan bentuk-bentuk norma, hak, dan kewajiban dalam kedudukannya sebagai warga negara.', 'Mengenal makna pembukaan UUD NRI Tahun 1945.', 'Mempraktikkan musyawarah untuk membuat kesepakatan dan aturan bersama dalam kehidupan sehari-hari di lingkungan keluarga dan sekolah.', 'Mengidentifikasi dan menyajikan hasil identifikasi sikap menghormati, menjaga, dan melestarikan keberagaman budaya sesuai semboyan Bhinneka Tunggal Ika di lingkungan sekitar.', 'Menggambarkan wilayahnya dalam konteks kabupaten/kota, provinsi sebagai bagian dari wilayah NKRI.', 'Memahami makna dan mempraktikkan perilaku gotong royong untuk menjaga persatuan dan kesatuan di lingkungan sekolah dan sekitar sebagai wujud bela negara.' ],
+                'D': [ 'Menelaah sejarah kelahiran Pancasila dan memahami kedudukannya sebagai dasar negara.', 'Menerapkan nilai-nilai luhur Pancasila secara nyata dalam kehidupan sehari-hari.', 'Mengidentifikasi norma dan aturan yang berlaku, serta tata urutan perundang-undangan.', 'Mengidentifikasi keragaman suku bangsa, agama, ras, dan menggali kearifan lokal.', 'Menjelaskan karakteristik wilayah daerah, batas wilayah NKRI, sejarah kebangkitan nasional.' ],
+                'E': [ 'Menelaah cara pandang para perumus dasar negara dan dinamika perumusan Pancasila.', 'Menginisiasi proyek penerapan nilai-nilai Pancasila untuk memecahkan masalah.', 'Mengevaluasi peluang dan tantangan penerapan Pancasila di era digital.', 'Mempraktikkan perilaku sadar hukum dan taat konstitusi dalam kehidupan sehari-hari.', 'Mengidentifikasi keragaman budaya, agama, dan etnis serta mempromosikan nilai toleransi.' ],
+                'F': [ 'Mengevaluasi efektivitas penegakan hukum di Indonesia dalam menjamin keadilan.', 'Menganalisis potensi konflik keberagaman (SARA) serta faktor pendorong integrasi nasional.', 'Merumuskan model resolusi konflik (mediasi/negosiasi) yang mengedepankan perdamaian.', 'Mengevaluasi peran serta Indonesia dalam hubungan internasional.' ]
+            },
+            'Bahasa Indonesia': {
+                'A': [ 'Memahami informasi dari teks nonsastra berbentuk teks aural berupa percakapan yang berkaitan dengan diri.', 'Membaca kata-kata sederhana dengan fasih dari bacaan dan/atau tayangan yang dipirsa tentang diri dan/atau keluarga.', 'Menulis permulaan dengan benar di atas kertas dan/atau melalui media digital.', 'Memahami informasi dari teks nonsastra berbentuk teks aural berupa percakapan yang berkaitan dengan keluarga.', 'Merespons dengan bertanya tentang sesuatu, menjawab, dan menanggapi komentar orang lain dengan baik dan santun dalam suatu percakapan tentang diri dan/atau keluarga.', 'Memahami isi bacaan dan/atau tayangan yang dipirsa tentang diri dan/atau keluarga.', 'Menceritakan kembali isi berbagai tipe teks yang dibaca, dipirsa, atau didengar tentang diri dan/atau keluarga.', 'Mengembangkan tulisan tangan yang semakin baik.', 'Menulis berbagai tipe teks sederhana tentang diri dan/atau keluarga dengan beberapa kalimat sederhana.', 'Memahami pesan teks sastra berbentuk teks aural.', 'Mengungkapkan perasaan dan gagasan secara lisan dengan atau tanpa bantuan gambar.', 'Memahami informasi dari teks nonsastra berbentuk teks aural berupa percakapan yang berkaitan dengan lingkungan sekitar.', 'Membaca kata-kata sederhana dengan fasih dari bacaan dan/atau tayangan yang dipirsa tentang kesehatan dan/atau lingkungan sekitar.', 'Memahami isi bacaan dan/atau tayangan yang dipirsa tentang kesehatan dan/atau lingkungan sekitar.', 'Merespons dengan bertanya tentang sesuatu, menjawab, dan menanggapi komentar orang lain dengan baik dan santun dalam suatu percakapan tentang kesehatan dan/atau lingkungan sekitar.', 'Menceritakan kembali isi berbagai tipe teks yang dibaca, dipirsa, atau didengar kesehatan, dan/atau lingkungan sekitar.', 'Menulis berbagai tipe teks sederhana tentang lingkungan sekitar dengan beberapa kalimat sederhana.' ],
+                'B': [ 'Membaca kata-kata baru dari teks nonsastra yang dibaca/dipirsa secara fasih dan benar.', 'Mengidentifikasi ide pokok dari teks aural nonsastra yang didengarkan.', 'Mengidentifikasi informasi dalam teks nonsastra yang dibaca/dipirsa.', 'Menceritakan kembali isi teks yang dibaca, dipirsa, atau didengar secara runtut dan jelas.', 'Menyampaikan pendapat sederhana secara lisan menggunakan kata-kata yang santun.', 'Menyampaikan kembali informasi penting dari teks menggunakan kosakata sendiri secara lisan.', 'Menggunakan volume dan intonasi suara saat berbicara di depan teman sesuai situasi.', 'Menyampaikan pendapat dengan sikap tubuh yang sesuai.', 'Menyusun kalimat sederhana secara tepat menggunakan kaidah kebahasaan dan kosakata baru yang memiliki makna denotatif.', 'Menulis paragraf pendek dengan struktur kalimat yang runtut dan beragam.', 'Menggunakan kosakata baru dengan makna denotatif dalam tulisan sederhana.', 'Membaca teks sastra dengan intonasi dan ekspresi yang sesuai. Menemukan isi dari teks sastra lisan.', 'Mengidentifikasi peristiwa utama dalam teks sastra yang dibaca/dipirsa.', 'Menjelaskan ide pokok dari paragraf dalam teks nonsastra yang dibaca/dipirsa.', 'Mengidentifikasi unsur intrinsik dalam teks sastra yang dibaca/dipirsa.', 'Menjelaskan pesan atau amanat yang disampaikan dalam teks sastra yang dibaca/dipirsa.', 'Menyimpulkan pesan dari teks sastra lisan.', 'Membedakan antara informasi utama dan rincian dari teks nonsastra yang dibacakan dan/atau didengarkan.', 'Menentukan ide pendukung yang memperkuat ide pokok dalam teks nonsastra berbentuk cetak dan/atau elektronik.', 'Menyimpulkan isi teks nonsastra berdasarkan informasi yang dibaca/dipirsa.', 'Menanggapi pendapat teman dengan kalimat yang baik dan sesuai tata cara diskusi sederhana.', 'Memberikan alasan sederhana terhadap pendapat yang disampaikan.', 'Menyampaikan pendapat yang didukung oleh informasi dari teks yang telah dibaca atau didengar.', 'Menulis berbagai tipe teks sederhana sesuai konteks menggunakan kaidah kebahasaan dan kosakata baru yang memiliki makna denotatif.' ],
+                'C': [ 'Membaca kata-kata dengan berbagai pola kombinasi huruf dengan fasih dari bacaan dan/atau tayangan yang dipirsa.', 'Menganalisis informasi dari teks nonsastra berbentuk teks aural (teks yang dibacakan dan/atau didengarkan).', 'Menganalisis informasi nonsastra berwujud teks visual dan/atau audiovisual.', 'Menulis berbagai tipe teks sederhana berdasarkan pengalaman dengan rangkaian kalimat kompleks secara menarik menggunakan kosakata baru yang memiliki makna denotatif.', 'Menyampaikan perasaan berdasarkan fakta (diri sendiri) secara indah dan menarik dalam bentuk teks sastra dengan penggunaan kosakata secara kreatif.', 'Menganalisis isi teks sastra berbentuk teks aural.', 'Menganalisis informasi dalam teks sastra berwujud teks visual dan/atau audiovisual.', 'Menyampaikan perasaan berdasarkan imajinasi (diri sendiri) secara indah dan menarik dalam bentuk teks sastra dengan penggunaan kosakata secara kreatif.', 'Menulis berbagai tipe teks sederhana berdasarkan gagasan dengan rangkaian kalimat kompleks secara kreatif.', 'Menganalisis nilai-nilai dalam teks sastra berwujud teks visual dan/atau audiovisual.', 'Menyampaikan perasaan berdasarkan fakta (orang lain) secara indah dan menarik dalam bentuk teks sastra dengan penggunaan kosakata secara kreatif.', 'Menulis berbagai tipe teks sederhana berdasarkan hasil pengamatan dengan rangkaian kalimat kompleks secara kreatif menggunakan kaidah kebahasaan.', 'Menyampaikan perasaan berdasarkan imajinasi (orang lain) secara indah dan menarik dalam bentuk teks sastra dengan penggunaan kosakata secara kreatif.', 'Mempresentasikan gagasan dari berbagai tipe teks dengan efektif dan santun.', 'Menganalisis nilai-nilai dalam berbagai tipe teks secara mendalam (nonsastra dan sastra, aural dan audiovisual).', 'Menulis berbagai tipe teks sederhana berdasarkan imajinasi dengan rangkaian kalimat kompleks secara indah menggunakan kosakata baru yang memiliki makna konotatif.' ],
+                'D': [ 'Memahami dan menulis informasi berupa gagasan, pikiran, pandangan, arahan atau pesan dari teks audiovisual dan aural.', 'Menginterpretasikan dan menggunakan kosakata baru serta memaknainya untuk mengungkapkan kepedulian/pendapat.', 'Menuliskan hasil penelitian menggunakan metodologi sederhana dengan mengutip sumber rujukan secara etis.', 'Berdiskusi secara aktif, kontributif, efektif, dan santun, serta mengeksplorasi dan mengevaluasi berbagai topik aktual.' ],
+                'E': [ 'Memahami dan menganalisis gagasan teks Laporan Hasil Observasi.', 'Memahami informasi dan makna tersirat dalam teks melalui identifikasi kata-kata baru.', 'Menyajikan dan menuliskan teks biografi secara rinci, logis, dan kreatif.', 'Memahami diksi dalam teks puisi dan menilai efektivitas pemilihan kata/diksi.', 'Mengidentifikasi tema dan suasana untuk menemukan makna tersurat dan tersirat dalam teks puisi.' ],
+                'F': [ 'Mengidentifikasi ide pokok dan pendukung teks yang dibaca serta menulis opini.', 'Menyajikan gagasan, pikiran, perasaan, pandangan dalam bentuk dialog dan gelar wicara.', 'Menilai efektivitas format penyajian data di dalam sebuah teks.', 'Membaca dan mengevaluasi teks di media cetak dan elektronik untuk menulis teks fungsional dunia kerja.', 'Menulis hasil penelitian dan memodifikasi karya sastra untuk tujuan ekonomi kreatif.' ]
+            },
+            'Matematika': {
+                'A': [ 'Membilang benda, mengenali banyak benda dalam satu kumpulan tanpa membilang (subitasi), mengenali dan menyatakan kumpulan benda yang sama banyak, lebih banyak atau lebih sedikit.', 'Mengurutkan bilangan maju dan mundur, komposisi dan dekomposisi bilangan sampai 20, dan menentukan nilai tempat sampai 20.', 'Membaca dan menulis bilangan sampai 20 dengan korespondesi satu-satu.', 'Menyelesaikan operasi penjumlahan sampai 20 dengan menggunakan berbagai strategi dan alat bantu benda konkret.', 'Menyelesaikan operasi pengurangan sampai 20 dengan menggunakan berbagai strategi dan alat bantu benda konkret.', 'Memecahkan soal cerita sederhana yang melibatkan penjumlahan dan pengurangan sampai 20.', 'Menuliskan kalimat matematika dan menentukan bilangan yang belum diketahui dari soal cerita sederhana yang berkaitan dengan penjumlahan dan pengurangan dua bilangan sampai dengan 20.', 'Menunjukkan setengah sebagai hasil pembagian sebuah benda atau kumpulan objek menjadi dua bagian sama besar atau sama banyak serta pembagian berulang akan menghasilkan seperempat.', 'Mengurutkan dan mengelompokkan benda dengan pola tertentu serta menjelaskan polanya.', 'Menjelaskan makna simbol "=" pada berbagai bentuk kalimat matematika pada operasi bilangan cacah sampai 20 dengan diagram atau gambar.', 'Mengidentifikasi, mendeskripsikan, dan menyebutkan bentuk-bentuk bangun datar di lingkungan sekitar (segitiga, persegi, persegi panjang, lingkaran).', 'Membandingkan panjang secara langsung dan tidak langsung ukuran benda-benda dalam dengan menggunakan bahasa sehari-hari.', 'Melakukan pengukuran dan menentukan panjang benda dengan satuan tidak baku.', 'Membandingkan berat secara langsung dan tidak langsung benda-benda dengan menggunakan bahasa sehari-hari.', 'Membaca dan menulis bilangan sampai 100.', 'Melakukan komposisi dan dekomposisi bilangan serta menentukan nilai tempat sampai 100.', 'Menyelesaikan operasi penjumlahan sampai 20 dengan menggunakan simbol +, -, =.', 'Menyelesaikan operasi pengurangan sampai 20 dengan menggunakan simbol +, -, =, serta kaitannya dengan bentuk penjumlahan.', 'Menyelesaikan masalah rutin dan non-rutin yang melibatkan penjumlahan dan pengurangan sampai 20.', 'Menyatakan pecahan setengah dan seperempat ke berbagai bentuk representasi gambar dan menuliskannya ke simbol 1/2 dan 1/4.', 'Menggunakan konsep setengah dan seperempat dalam pemecahan masalah sehari-hari.', 'Menyalin, melanjutkan, dan membuat pola dengan gambar, warna, suara atau jenis pola lainnya.', 'Mendeskripsikan dan melanjutkan pola non-bilangan yang dibuat dengan menggunakan atribut (warna, bentuk, ukuran) pada benda.', 'Mengidentifikasi, mendeskripsikan, dan mengelompokkan bangun datar berdasarkan ciri atau sifat tertentu.', 'Menyusun (komposisi) dan menguraikan (dekomposisi) bentuk-bentuk bangun datar untuk membentuk bentuk-bentuk bangun datar lainnya.', 'Mengidentifikasi, mendeskripsikan, dan menyebut bangun ruang di lingkungan sekitar (kubus, balok, kerucut, dan bola).', 'Mengidentifikasi, mendeskripsikan, dan mengklasifikasikan benda benda bangun ruang berdasar ciri atau sifatnya (sisi, simpul, sudut).', 'Menjelaskan posisi suatu objek terhadap objek lainnya (sebelah kanan, kiri, depan, belakang, atas, bawah).', 'Membandingkan durasi waktu dari sebuah kejadian atau aktivitas.', 'Menggunakan petunjuk arah, jarak atau langkah-langkah dari satu lokasi ke lokasi lain untuk mencapai lokasi tujuan secara efektif.', 'Mengurutkan data dari banyak benda yang paling sedikit ke yang paling banyak.', 'Menyortir dan mengelompokkan data dari benda-benda acak menjadi 4 kategori.' ],
+                'B': [ 'Menunjukkan pemahaman dan intuisi bilangan (number sense) pada bilangan cacah sampai 10.000.', 'Membaca, menulis, menentukan nilai tempat, membandingkan, mengurutkan, menggunakan nilai tempat, melakukan komposisi dan dekomposisi bilangan cacah sampai 10.000.', 'Melakukan operasi penjumlahan dan pengurangan bilangan cacah sampai 1.000.', 'Mengisi nilai yang belum diketahui dalam sebuah kalimat matematika yang berkaitan dengan penjumlahan dan pengurangan pada bilangan cacah sampai 100.', 'Mengidentifikasi, meniru, dan mengembangkan pola gambar atau objek sederhana dan pola bilangan membesar dan mengecil yang melibatkan penjumlahan dan pengurangan pada bilangan cacah sampai 100.', 'Melakukan operasi perkalian dan pembagian bilangan cacah sampai 100 menggunakan benda-benda konkret, gambar dan simbol matematika.', 'Menyelesaikan masalah berkaitan dengan kelipatan dan faktor.', 'Menyelesaikan masalah berkaitan dengan uang menggunakan ribuan sebagai satuan.', 'Mengenali pecahan senilai menggunakan gambar dan simbol matematika.', 'Membandingkan dan mengurutkan antar-pecahan dengan pembilang satu dan antar-pecahan dengan penyebut yang sama.', 'Menunjukkan pemahaman dan intuisi bilangan (number sense) pada bilangan desimal.', 'Menyatakan pecahan desimal persepuluhan dan perseratusan, serta menghubungkan pecahan desimal perseratusan dengan konsep persen.', 'Mendeskripsikan ciri berbagai bentuk bangun datar (segiempat, segitiga, segi banyak).', 'Menyusun (komposisi) dan menguraikan (dekomposisi) berbagai bangun datar (segiempat, segitiga, segi banyak).', 'Mengukur panjang dan berat benda menggunakan satuan baku.', 'Menentukan hubungan antar-satuan baku panjang (cm, m).', 'Mengukur dan mengestimasi luas dan volume menggunakan satuan tidak baku dan satuan baku berupa bilangan cacah.', 'Mengurutkan, membandingkan, dan menyajikan data dalam bentuk tabel, diagram gambar, piktogram, dan diagram batang (skala satu satuan).', 'Menganalisis dan menginterpretasi data dalam bentuk tabel, diagram gambar, piktogram, dan diagram batang (skala satu satuan).' ],
+                'C': [ 'Menunjukan kemampuan membaca, menulis, bilangan cacah sampai 1.000.000.', 'Menentukan nilai tempat, membandingkan, mengurutkan, melakukan komposisi dan dekomposisi bilangan bilangan cacah sampai 1.000.000 menggunakan nilai tempat.', 'Menyelesaikan masalah sehari-hari yang terkait dengan uang.', 'Melakukan operasi penjumlahan, pengurangan, perkalian dan pembagian bilangan cacah 100.000 dengan prosedur yang benar.', 'Menentukan kelipatan dan faktor dari suatu bilangan.', 'Menentukan KPK dan FPB dari 2 dan 3 bilangan.', 'Menyelesaikan permasalahan sehari-hari yang terkait dengan KPK dan FPB.', 'Membandingkan, mengurutkan berbagai pecahan termasuk pecahan campuran.', 'Melakukan operasi penjumlahan dan pengurangan pecahan termasuk pecahan yang berbeda penyebutnya.', 'Melakukan operasi perkalian dan pembagian pecahan dengan bilangan asli dan sebaliknya.', 'Mengubah pecahan menjadi berbagai bentuk pecahan (pecahan campuran, desimal, persen).', 'Membandingkan, mengurutkan bilangan desimal.', 'Memahami sifat-sifat bilangan dan operasi hitung (komutatif, asosiatif, distributif).', 'Menentukan nilai yang belum diketahui dalam kalimat matematika yang melibatkan penjumlahan, pengurangan, perkalian, dan pembagian pada bilangan cacah 1000.', 'Mengidentifikasi, meniru, dan mengembangkan pola bilangan membesar dan mengecil yang melibatkan perkalian dan pembagian.', 'Menentukan bilangan selanjutnya atau sebelumnya dari pola bilangan tertentu yang melibatkan perkalian dan pembagian.', 'Memahami konsep rasio dan menggunakan bahasa rasio untuk menjelaskan hubungan perbandingan antara dua besaran.', 'Menentukan kesamaan rasio dengan menggunakan tabel rasio.', 'Menentukan rasio satuan.', 'Menentukan rasio bagian terhadap bagian dan rasio bagian terhadap keseluruhan.', 'Menyelesaikan masalah sehari-hari dengan rasio.', 'Menggunakan operasi perkalian dan pembagian dalam menyelesaikan masalah sehari-hari yang terkait dengan proporsi.', 'Menentukan keliling dan luas berbagai bentuk bangun datar (segitiga, segiempat, dan segi banyak) serta gabungannya.', 'Memahami konsep durasi waktu.', 'Menjelaskan, membaca gerakan jarum jam.', 'Mengubah satuan waktu (detik, menit, jam, hari, bulan, windu, dan lain-lain).', 'Menyelesaikan masalah sehari-hari yang terkait dengan durasi waktu.', 'Memahami konsep besar sudut.', 'Mengidentifikasi, menunjukan, menggambar jenis-jenis sudut.', 'Mengukur besar sudut menggunakan penggaris busur.', 'Menentukan sudut yang belum diketahui pada bangun datar.', 'Mengonstruksi dan mengurai bangun ruang (kubus, balok, dan gabungannya).', 'Mengenali, menggambarkan visualisasi spasial (bagian depan, atas, dan samping).', 'Membandingkan karakteristik antar bangun datar dan antar bangun bangun ruang.', 'Menentukan lokasi pada peta menggunakan sistem berpetak.', 'Mengurutkan, membandingkan, menyajikan, dan menganalisis data banyak benda dan data hasil pengukuran dalam bentuk gambar, piktogram, diagram batang, dan tabel frekuensi untuk mendapatkan informasi.', 'Menentukan, menggambar skala kemungkinan (tidak mungkin, kurang mungkin, mungkin, sangat mungkin, pasti).', 'Menentukan kejadian dengan kemungkinan yang lebih besar dalam suatu percobaan acak.' ],
+                'D': [ 'Mengoperasikan bilangan rasional dalam bentuk pangkat bulat, pemfaktoran, serta menggunakan faktor skala, proporsi dan laju perubahan.', 'Mengenali, memprediksi dan menggeneralisasi pola susunan benda dan bilangan.', 'Menginvestigasi kemungkinan adanya perubahan pengukuran pusat (mean, median, modus, range).', 'Menjelaskan dan menggunakan pengertian peluang dan frekuensi relatif untuk menentukan frekuensi harapan.', 'Menyelesaikan operasi hitung bilangan bulat dan pecahan.', 'Menjelaskan bentuk aljabar dan melakukan operasi pada bentuk aljabar.' ],
+                'E': [ 'Menggeneralisasi sifat-sifat bilangan berpangkat (eksponen) termasuk pangkat pecahan.', 'Menyelesaikan masalah yang berkaitan dengan barisan dan deret aritmetika dan geometri.', 'Menerapkan barisan dan deret dalam masalah bunga tunggal dan bunga majemuk.', 'Menyelesaikan masalah menggunakan sistem persamaan linear tiga variabel dan sistem pertidaksamaan linear dua variabel.', 'Menganalisis persamaan dan fungsi kuadrat serta eksponensial dalam menyelesaikan masalah.', 'Menentukan perbandingan trigonometri dan memecahkan masalah yang melibatkan segitiga siku-siku.', 'Menginterpretasi dan membandingkan himpunan data berdasarkan distribusi data, dan menggunakan diagram pencar.', 'Menjelaskan peluang dan menentukan frekuensi harapan dari kejadian majemuk, saling bebas dan saling lepas.' ],
+                'F': [ 'Memodelkan pinjaman dan investasi dengan bunga majemuk dan anuitas.', 'Menyatakan data dalam bentuk matriks.', 'Menentukan fungsi invers dan komposisi fungsi untuk memodelkan situasi dunia nyata.', 'Menerapkan teorema tentang lingkaran, menentukan panjang busur dan luas juring lingkaran.', 'Melakukan proses penyelidikan statistika untuk data bivariat dan memperkirakan model linear terbaik (best fit).', 'Memahami konsep peluang bersyarat, kejadian saling bebas menggunakan konsep permutasi dan kombinasi.' ]
+            },
+            'Ilmu Pengetahuan Alam dan Sosial (IPAS)': {
+                'B': [ 'Menjelaskan bentuk dan fungsi pancaindra.', 'Menganalisis siklus hidup makhluk hidup dan upaya pelestariannya.', 'Menjelaskan peran, tugas, dan tanggung jawab serta interaksi sosial yang terjadi di sekitar tempat tinggal dan sekolah.', 'Menjelaskan sumber dan bentuk energi, serta proses perubahan bentuk energi dalam kehidupan sehari-hari.', 'Menganalisis sejarah masyarakat di lingkungan tempat tinggal.', 'Menjelaskan nilai mata uang dan fungsinya, serta cara mengelola keuangan secara bijak.', 'Mengenali letak kabupaten dan provinsi tempat tinggalnya dengan menggunakan peta konvensional/digital.', 'Menyimpulkan proses perubahan wujud zat.', 'Membedakan jenis gaya dan pengaruhnya terhadap arah, gerak, dan bentuk benda.', 'Mengklasifikasikan ragam bentang alam dan keterkaitannya dengan profesi masyarakat, ragam budaya serta upaya untuk melestarikannya.', 'Menghasilkan solusi untuk masalah yang berkaitan dengan pelestarian sumber daya alam sebagai upaya mitigasi perubahan iklim.' ],
+                'C': [ 'Merefleksikan sistem organ tubuh manusia yang dikaitkan dengan cara menjaga kesehatan organ tubuhnya dalam kehidupan sehari-hari.', 'Menganalisis hubungan antar komponen biotik dan abiotik, serta pengaruhnya terhadap ekosistem.', 'Menjelaskan fenomena gelombang bunyi dan cahaya dalam kehidupan sehari-hari.', 'Menjelaskan letak dan kondisi geografis negara Indonesia dengan menggunakan peta konvensional/digital.', 'Meninjau sejarah perjuangan para pahlawan di lingkungan sekitar tempat tinggalnya.', 'Menemukan keragaman budaya nasional dalam konteks kebhinekaan berdasarkan pemahaman terhadap nilai-nilai kearifan lokal yang berlaku di wilayah tempat tinggal.', 'Menghasilkan upaya penghematan energi, serta pemanfaatan sumber energi alternatif dari sumber daya yang ada di sekitarnya sebagai upaya mitigasi perubahan iklim.', 'Menerapkan kegiatan ekonomi masyarakat di lingkungan sekitar.', 'Menjelaskan sistem tata surya, serta kaitannya dengan rotasi dan revolusi bumi.' ]
+            },
+            'Bahasa Inggris': {
+                'B': [ 'Mengidentifikasi informasi pada teks lisan atau multimodal sederhana tentang kehidupan sehari-hari.', 'Merespon teks lisan atau teks multimodal sederhana tentang kehidupan sehari-hari baik secara verbal maupun non verbal.', 'Mengidentifikasi informasi dalam teks tulis atau teks multimodal sederhana tentang topik sehari-hari.', 'Mengomunikasikan gagasan tentang topik sehari-hari dalam teks tulis pendek.', 'Mengungkapkan gagasan secara lisan atau multimodal sederhana tentang kehidupan sehari-hari.', 'Merespon informasi dalam teks tulis atau multimodal sederhana tentang topik sehari-hari secara verbal atau non verbal.', 'Mengomunikasikan gagasan tentang topik sehari-hari dalam teks multimodal.' ],
+                'C': [ 'Mengidentifikasi informasi tersurat dan tersirat dari berbagai jenis teks lisan tentang topik sehari-hari dan sesuai dengan minat.', 'Merespon teks multimodal tentang topik sehari-hari dan sesuai dengan minat.', 'Mengidentifikasi informasi tersurat dan tersirat dari berbagai jenis teks tertulis tentang topik sehari-hari dan sesuai dengan minat.', 'Mengungkapkan gagasan dalam berbagai jenis teks secara tertulis tentang topik sehari-hari dan sesuai dengan minat dengan mulai menggunakan kalimat sederhana dan majemuk dengan struktur teks dan unsur kebahasaan yang tepat.', 'Mengungkapkan gagasan dalam berbagai jenis teks secara lisan tentang topik yang dibahas menggunakan kalimat sederhana dan majemuk secara formal maupun informal.', 'Mengidentifikasi alur informasi, informasi tersurat dan tersirat dari berbagai jenis teks tertulis atau teks multimodal tentang topik yang diminati.', 'Merespon berbagai jenis teks tertulis tentang topik sehari-hari dan sesuai dengan minat.', 'Mengungkapkan pengalaman dalam berbagai jenis teks secara tertulis tentang topik sehari-hari dan sesuai dengan minat.', 'Mengungkapkan pendapat tentang suatu isu terkait kehidupan sehari-hari dan yang sesuai dengan minat.', 'Mengungkapkan pengalaman dalam berbagai jenis teks secara lisan tentang topik yang dibahas.', 'Merespon teks multimodal tentang topik sehari-hari dan sesuai dengan minat.', 'Mengomunikasikan gagasan dan pengalaman dalam teks multimodal tentang topik sehari-hari dan sesuai dengan minat.', 'Memertahankan pendapat tentang suatu isu terkait kehidupan sehari-hari dan yang sesuai dengan minat.' ],
+                'E': [ 'Menggunakan dan merespon pertanyaan serta menggunakan strategi untuk memulai dan mempertahankan percakapan.', 'Memahami teks narasi (Narrative text), prosedur, eksposisi, recount, dan report.', 'Menyusun dan mengkreasi teks Narrative dan Recount sesuai dengan tujuan dan target pembaca.', 'Menyajikan teks Narrative dan Recount yang telah disusun kepada publik melalui berbagai saluran.' ]
+            },
+            'Seni Musik': {
+                'A': [ 'Membedakan bunyi bernada dan tidak bernada.', 'Mengenal tempo lambat dan cepat dalam lagu.', 'Menyanyikan lagu anak-anak dengan ritme yang benar.', 'Mengeksplorasi sumber bunyi dari benda di sekitar.' ],
+                'B': [ 'Menyanyikan lagu daerah dengan intonasi yang tepat.', 'Mengenal alat musik ritmis dan melodis sederhana.', 'Mempraktikkan dinamika keras dan lembut dalam bernyanyi.', 'Mengenal dan mempraktikkan pola irama sederhana.' ],
+                'C': [ 'Membaca notasi angka sederhana.', 'Bermain alat musik pianika/rekorder dalam ansambel.', 'Menggubah pola ritme sederhana.', 'Mengapresiasi ragam musik tradisional Indonesia.' ]
+            },
+            'Seni Rupa': {
+                'A': [ 'Mengenal dan mengeksplorasi elemen rupa (garis, bentuk, warna).', 'Membuat karya seni dari bentuk geometris dasar.', 'Mengeksplorasi warna primer dan sekunder.', 'Mengenal tekstur melalui teknik sederhana.' ],
+                'B': [ 'Membuat karya seni dua dimensi dengan komposisi warna.', 'Mengenal dan mempraktikkan teknik cetak dan kolase.', 'Mengidentifikasi fokus dan kesatuan dalam karya rupa.', 'Menggunakan gunting dan perekat secara aman dan tepat.' ],
+                'C': [ 'Menggambar menggunakan perspektif dan pencahayaan.', 'Mengapresiasi karya seni rupa lokal/Nusantara.', 'Menciptakan karya rupa yang mencerminkan identitas budaya.', 'Mempraktikkan teknik anyaman atau kriya tekstil sederhana.' ]
+            },
+            'Seni Tari': {
+                'A': [ 'Menirukan gerak alam (hewan/tumbuhan).', 'Menari dengan mengikuti ritme lagu.', 'Mengeksplorasi gerak tubuh berdasarkan tempo.', 'Menampilkan gerak tari sederhana di depan teman.' ],
+                'B': [ 'Memahami ruang, waktu, dan tenaga dalam gerak tari.', 'Mengenal properti tari tradisional.', 'Mempraktikkan gerak tari daerah sederhana.', 'Menjelaskan fungsi tari di lingkungan sekitar.' ],
+                'C': [ 'Menciptakan komposisi tari kelompok sederhana.', 'Mengapresiasi makna ragam gerak tari daerah.', 'Menerapkan tata rias dan busana tari sederhana.', 'Mementaskan karya tari hasil kreasi kelompok.' ]
+            },
+            'Seni Teater': {
+                'A': [ 'Mengekspresikan emosi melalui mimik wajah.', 'Bermain peran tokoh fabel (hewan).', 'Menirukan suara dan gerak benda di sekitar.', 'Berani tampil dalam permainan peran singkat.' ],
+                'B': [ 'Melakukan olah vokal dan artikulasi yang jelas.', 'Mementaskan cerita rakyat pendek secara berkelompok.', 'Mengidentifikasi konflik sederhana dalam cerita.', 'Menghargai penampilan teater teman sejawat.' ],
+                'C': [ 'Menyusun naskah lakon sederhana.', 'Merancang tata panggung dan properti untuk pertunjukan.', 'Menganalisis karakter tokoh dalam pementasan.', 'Melakukan improvisasi adegan berdasarkan situasi.' ]
+            },
+            'Koding & AI': {
+                'C': [ 'Menerapkan pengelolaan data dengan memanipulasi, dan menganalisis data.', 'Menerapkan pemecahan masalah dengan langkah-langkah algoritmik.', 'Menuliskan instruksi yang lebih kompleks.', 'Menerapkan produksi konten digital dalam bentuk audio dan video.', 'Menerapkan diseminasi konten digital dalam bentuk audio dan video.', 'Menerapkan kolaborasi dalam memproduksi dan mendiseminasi konten digital.', 'Memahami perbedaan cara manusia dan Kecerdasan Artifisial dalam menyelesaikan masalah.', 'Memahami manfaat dan dampak Kecerdasan Artifisial pada kehidupan masyarakat.', 'Mengevaluasi kualitas data.', 'Memahami perangkat Kecerdasan Artifisial pada platform tertentu.', 'Menerapkan eksperimen yang memanfaatkan Kecerdasan Artifisial.', 'Menerapkan pengumpulan dan pengolahan data melalui Kecerdasan Artifisial.', 'Menerapkan proses identifikasi masalah menggunakan Kecerdasan Artifisial.', 'Memahami pengaruh data input terhadap hasil klasifikasi Kecerdasan Artifisial.', 'Menerapkan algoritma sederhana.', 'Menerapkan representasi simbol dalam Instruksi.', 'Melakukan eksperimen dengan instruksi logis.', 'Menerapkan internet secara aman dan produktif.', 'Memahami dampak teknologi digital.', 'Menerapkan produksi konten digital dalam bentuk teks dan gambar.', 'Menerapkan diseminasi konten digital dalam bentuk teks dan gambar.', 'Memahami cara kerja Kecerdasan Artifisial secara sederhana.', 'Memahami etika penggunaan Kecerdasan Artifisial dalam kehidupan sehari-hari.', 'Menerapkan pemanfaatan Kecerdasan Artifisial untuk membuat karya.' ]
+            },
+            'PJOK': {
+                'A': [ 'Mempraktikkan gerak dasar lokomotor (jalan, lari, lompat).', 'Mengenal kebersihan diri dan lingkungan.', 'Mempraktikkan permainan tradisional sederhana.' ],
+                'B': [ 'Variasi dan kombinasi gerak dasar atletik.', 'Memahami konsep pola hidup sehat.', 'Mempraktikkan senam lantai sederhana.' ],
+                'C': [ 'Menerapkan taktik dan strategi dalam permainan beregu.', 'Memahami perkembangan fisik masa pubertas.', 'Mempraktikkan penyelamatan di air.' ]
+            },
+            'Sejarah': {
+                'E': [ 'Memahami pengantar ilmu sejarah dan konsep dasar ilmu sejarah.', 'Menganalisis jalur rempah Nusantara.', 'Menganalisis asal usul nenek moyang bangsa Indonesia.', 'Menganalisis masa kerajaan Hindu-Buddha di Indonesia.', 'Menganalisis masa kerajaan Islam di Indonesia.' ],
+                'F': [ 'Menganalisis berbagai peristiwa sejarah modern dan dampaknya terhadap kehidupan bangsa.' ]
+            },
+            'Ilmu Pengetahuan Alam (IPA)': {
+                'D': [ 'Menganalisis konsep pengukuran dan penerapannya dalam kehidupan sehari-hari.', 'Menganalisis sifat dan karakteristik zat, perubahan fisika dan kimia.', 'Mengklasifikasikan zat menjadi unsur, senyawa, campuran dan cara pemisahannya.', 'Menganalisis sistem organisasi kehidupan dari tingkat sel hingga organisme.', 'Menganalisis interaksi antar makhluk hidup dan lingkungannya serta dinamika populasi.', 'Menganalisis pengaruh kalor terhadap perubahan suhu zat dan penerapannya.', 'Menganalisis konsep gerak lurus, gaya, Hukum Newton, usaha, energi, pesawat sederhana.', 'Menganalisis getaran, gelombang, bunyi, dan kemagnetan kelistrikan.' ],
+                'E': [ 'Memahami proses klasifikasi makhluk hidup dan pelestariannya.', 'Menganalisis peranan virus, bakteri, dan jamur dalam kehidupan.', 'Menganalisis komponen ekosistem, interaksi antarkomponen, dan perubahan lingkungan.', 'Memahami bioteknologi dan perannya dalam berbagai bidang kehidupan.', 'Menerapkan sistem pengukuran dalam kerja ilmiah.', 'Menganalisis energi alternatif dan pemanfaatannya untuk mengatasi permasalahan energi.', 'Memahami struktur atom, sifat atom, reaksi kimia, dan isu global seperti pemanasan global.' ]
+            },
+            'Ilmu Pengetahuan Sosial (IPS)': {
+                'D': [ 'Memahami keberagaman kondisi geografis Indonesia, konektivitas antar ruang terhadap pemanfaatan potensi sumber daya alam.', 'Memahami faktor-faktor aktivitas manusia terhadap perubahan iklim dan potensi bencana alam.', 'Merefleksikan pola adaptasi terhadap perubahan iklim dan upaya mitigasi bencana.', 'Memahami upaya masyarakat dalam memenuhi kebutuhannya melalui kegiatan ekonomi, harga, pasar, lembaga keuangan.', 'Memahami peran masyarakat dan negara dalam mendorong pertumbuhan ekonomi di era digital.' ]
+            },
+            'Ekonomi': {
+                'E': [ 'Memahami kelangkaan sebagai inti dari masalah ilmu ekonomi.', 'Memahami skala prioritas sebagai acuan dalam menentukan berbagai kebutuhan.', 'Memahami hubungan antara kelangkaan dengan biaya peluang.', 'Memahami konsep keseimbangan pasar dan pemodelannya dalam bentuk tabel dan kurva.', 'Memahami konsep sistem pembayaran, uang, dan industri keuangan non-bank serta OJK.', 'Menyusun rencana investasi pribadi.' ]
+            }
+        };
+
+        // --- DATABASE MATRIKS TKA (Dipisah berdasarkan jenjang SD, SMP, SMA) ---
+        const TKA_MATRIKS_TOPIK = {
+            'SD': {
+                'Matematika': [ 
+                    'Pecahan senilai, perbandingan, relasi.', 
+                    'Operasi bilangan cacah dan pecahan.', 
+                    'Kelipatan, faktor, KPK, FPB.', 
+                    'Bangun datar (segitiga, segiempat, segi banyak).', 
+                    'Bangun ruang (kubus, balok).', 
+                    'Satuan baku panjang, volume, dan berat.', 
+                    'Waktu, Kecepatan, Keliling dan luas bangun datar.', 
+                    'Statistika (mean, median, modus), Peluang.' 
+                ],
+                'Bahasa Indonesia': [ 
+                    'Pemahaman Tekstual: Kosakata dan Objek bacaan.', 
+                    'Pemahaman Tekstual: Informasi tersurat.', 
+                    'Pemahaman Inferensial: Menyimpulkan ide pokok/amanat.', 
+                    'Pemahaman Inferensial: Menilai kesesuaian antarunsur.', 
+                    'Pemahaman Inferensial: Respons emosional fiksi.' 
+                ]
+            },
+            'SMP': {
+                'Matematika': [
+                    'Bilangan: Bilangan Real, Sifat Urutan, Operasi, dan Estimasi/Pola',
+                    'Aljabar: Persamaan dan Pertidaksamaan Linear Satu Variabel',
+                    'Aljabar: Relasi dan Fungsi Linear',
+                    'Aljabar: Rasio dan Proporsi',
+                    'Geometri: Bangun Datar dan Bangun Ruang',
+                    'Geometri: Pengukuran (Panjang, Luas, Volume, Waktu, Debit)',
+                    'Data dan Peluang: Penyajian Data, Pemusatan, dan Penyebaran Data',
+                    'Data dan Peluang: Peluang dan Frekuensi Relatif Kejadian Tunggal'
+                ],
+                'Bahasa Indonesia': [
+                    'Pemahaman Tekstual: Mengidentifikasi istilah, objek, latar, atau informasi tersurat dalam teks.',
+                    'Pemahaman Inferensial: Menyimpulkan ide pokok, tokoh, peristiwa, konflik, atau nilai-nilai.',
+                    'Evaluasi dan Apresiasi: Menilai relevansi, keakuratan, ketepatan bahasa, atau respons emosional teks.'
+                ]
+            },
+            'SMA': {
+                'Matematika': [
+                    'Bilangan: Bilangan Real, Sifat Urutan, dan Operasi (Eksponen/Pecahan)',
+                    'Aljabar: Persamaan dan Pertidaksamaan Linear Multivariabel / Program Linear',
+                    'Aljabar: Relasi dan Fungsi (Kuadrat, Eksponen, dll)',
+                    'Aljabar: Rasio dan Proporsi (Bunga Tunggal/Majemuk)',
+                    'Geometri: Bangun Datar, Bangun Ruang, Jarak',
+                    'Geometri: Trigonometri (Sinus, Kosinus, Tangen)',
+                    'Data dan Peluang: Penyajian dan Ukuran Pemusatan/Penyebaran Data Kelompok',
+                    'Data dan Peluang: Aturan Pencacahan dan Peluang Kejadian Majemuk'
+                ],
+                'Bahasa Indonesia': [
+                    'Pemahaman Tekstual: Mengidentifikasi penggunaan kata serapan dan makna kosakata (fiksi/nonfiksi).',
+                    'Pemahaman Inferensial: Menyimpulkan ide pokok, tokoh, peristiwa, konflik, nilai-nilai dalam/antarteks.',
+                    'Evaluasi dan Apresiasi: Menilai relevansi, keakuratan, ketepatan bahasa, dan menyimpulkan respons emosional.'
+                ]
+            }
+        };
+
+        const LEVEL_MAP = {
+            'C1': 'C1 - Mengingat (LOTS)', 'C2': 'C2 - Memahami (LOTS)', 'C3': 'C3 - Menerapkan (LOTS)',
+            'C4': 'C4 - Menganalisis (HOTS)', 'C5': 'C5 - Mengevaluasi (HOTS)', 'C6': 'C6 - Mengkreasi (HOTS)'
+        };
+        const LEVEL_MAP_TKA = {
+            'L1': 'Level 1 (Pemahaman / Menemukan Informasi)', 
+            'L2': 'Level 2 (Penerapan / Menginterpretasi)', 
+            'L3': 'Level 3 (Penalaran / Mengevaluasi & Merefleksi)'
+        };
+        
+        const JENIS_SOAL_LIST = ['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Benar Salah beserta alasan', 'Isian', 'Uraian'];
+
+        // --- STATE MANAGEMENT ---
+        let state = {
+            view: 'home',
+            identity: { nama: '', instansi: '' },
+            mode: 'Kurmer',
+            kelas: '7',
+            mapel: 'Pendidikan Agama Islam dan Budi Pekerti',
+            tujuanPembelajaran: [], 
+            customTP: '',
+            materiEsensial: '',
+            mapelTKA: 'Matematika',
+            topikTKA: [], 
+            komposisi: {},
+            isFormValid: false,
+            totalSoal: 1, // KUNCI DI 1 SOAL
+            loading: false,
+            result: null
+        };
+
+        // Inisialisasi state komposisi
+        JENIS_SOAL_LIST.forEach(jenis => {
+            state.komposisi[jenis] = { aktif: false, jumlah: 0, levels: [] };
+        });
+        state.komposisi['Pilihan Ganda'].aktif = true;
+        state.komposisi['Pilihan Ganda'].jumlah = 1;
+        state.komposisi['Pilihan Ganda'].levels = ['C4'];
+
+        function navigate(view) {
+            state.view = view;
+            window.scrollTo(0, 0);
+            render();
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            state.result = null;
+            if (mode === 'TKA') {
+                state.kelas = '6'; // Default SD untuk TKA
+                state.mapelTKA = 'Matematika';
+                JENIS_SOAL_LIST.forEach(j => state.komposisi[j].levels = []);
+                state.komposisi['Pilihan Ganda'].levels = ['L3'];
+            } else {
+                JENIS_SOAL_LIST.forEach(j => state.komposisi[j].levels = []);
+                state.komposisi['Pilihan Ganda'].levels = ['C4'];
+            }
+            updateTPs();
+            render();
+        }
+
+        function getFase(kls) {
+            const k = parseInt(kls);
+            if (k <= 2) return 'A';
+            if (k <= 4) return 'B';
+            if (k <= 6) return 'C';
+            if (k <= 9) return 'D';
+            if (k == 10) return 'E';
+            return 'F';
+        }
+
+        function getJenjangString(kls) {
+            const k = parseInt(kls);
+            if (k <= 6) return 'SD';
+            if (k <= 9) return 'SMP';
+            return 'SMA';
+        }
+
+        function getAllowedSubjectsForClass(kls) {
+            const k = parseInt(kls);
+            if (k <= 6) return DAFTAR_MAPEL['SD'];
+            if (k <= 9) return DAFTAR_MAPEL['SMP'];
+            if (k === 10) return DAFTAR_MAPEL['SMA_E'];
+            return DAFTAR_MAPEL['SMA_F'].flatMap(g => g.items); // Flatten untuk kelas 11 & 12
+        }
+
+        function handleKelasChange(val) {
+            state.kelas = val;
+            
+            if (state.mode === 'Kurmer') {
+                const allowedSubjects = getAllowedSubjectsForClass(val);
+                if (!allowedSubjects.includes(state.mapel)) {
+                    state.mapel = allowedSubjects[0];
+                }
+            }
+            
+            updateTPs();
+            render();
+        }
+
+        function updateTPs() {
+            if (state.mode === 'Kurmer') {
+                const fase = getFase(state.kelas);
+                const list = TP_DATA[state.mapel]?.[fase] || [];
+                state.tujuanPembelajaran = list.length > 0 ? [list[0]] : [];
+            } else {
+                const jenjang = getJenjangString(state.kelas);
+                const list = TKA_MATRIKS_TOPIK[jenjang]?.[state.mapelTKA] || [];
+                state.topikTKA = list.length > 0 ? [list[0]] : [];
+            }
+        }
+
+        window.toggleTP = (val) => {
+            if(state.tujuanPembelajaran.includes(val)) {
+                state.tujuanPembelajaran = state.tujuanPembelajaran.filter(t => t !== val);
+            } else {
+                state.tujuanPembelajaran.push(val);
+            }
+            render();
+        };
+
+        window.toggleTopikTKA = (val) => {
+            if(state.topikTKA.includes(val)) {
+                state.topikTKA = state.topikTKA.filter(t => t !== val);
+            } else {
+                state.topikTKA.push(val);
+            }
+            render();
+        };
+
+        window.handleIdentityInput = (field, value) => {
+            state.identity[field] = value;
+            safeSetStorage(`genalpa_${field}`, value);
+            validateForm();
+        };
+
+        function validateForm() {
+            state.isFormValid = state.identity.nama.trim() !== '' && state.identity.instansi.trim() !== '';
+            
+            const btn = document.getElementById('btn-start');
+            if (btn) {
+                btn.disabled = !state.isFormValid;
+                if (state.isFormValid) {
+                    btn.className = "w-full sm:w-auto inline-flex items-center justify-center gap-3 font-bold py-3.5 px-8 rounded-full transition-all shadow-lg active:scale-95 text-sm sm:text-base lg:text-lg bg-blue-900 hover:bg-blue-800 text-white";
+                    const icon = btn.querySelector('[data-lucide="sparkles"]');
+                    if (icon) icon.classList.add('text-amber-400');
+                } else {
+                    btn.className = "w-full sm:w-auto inline-flex items-center justify-center gap-3 font-bold py-3.5 px-8 rounded-full transition-all shadow-lg active:scale-95 text-sm sm:text-base lg:text-lg bg-slate-300 text-slate-500 cursor-not-allowed";
+                    const icon = btn.querySelector('[data-lucide="sparkles"]');
+                    if (icon) icon.classList.remove('text-amber-400');
+                }
+            }
+        }
+
+        // --- HANDLERS KOMPOSISI (RADIO BUTTON BEHAVIOR) ---
+        window.toggleJenis = (jenis) => {
+            JENIS_SOAL_LIST.forEach(j => {
+                state.komposisi[j].aktif = false;
+                state.komposisi[j].jumlah = 0;
+            });
+            
+            state.komposisi[jenis].aktif = true;
+            state.komposisi[jenis].jumlah = 1;
+            
+            if (state.komposisi[jenis].levels.length === 0) {
+                state.komposisi[jenis].levels.push(state.mode === 'Kurmer' ? 'C4' : 'L3');
+            }
+            
+            state.totalSoal = 1;
+            render();
+        };
+
+        window.toggleLevel = (jenis, lvl) => {
+            let levels = state.komposisi[jenis].levels;
+            if (levels.includes(lvl)) {
+                state.komposisi[jenis].levels = levels.filter(l => l !== lvl);
+            } else {
+                state.komposisi[jenis].levels.push(lvl);
+            }
+            render();
+        };
+
+        // --- SALIN SOAL KE CLIPBOARD ---
+        window.copyToClipboard = () => {
+            const res = state.result;
+            if(!res || !res.daftar_soal) return;
+            
+            let text = `SOAL\n========================\n\n`;
+            text += `Mata Pelajaran/Domain: ${res.mapel}\n`;
+            text += `Kelas Asesmen: Kelas ${res.kelas} ${getJenjangString(res.kelas)} (${res.mode === 'Kurmer' ? 'Asesmen Reguler' : 'Asesmen TKA'})\n`;
+            text += `Target Kompetensi/TP: ${res.topik}\n\n`;
+            text += `========================\n\n`;
+
+            res.daftar_soal.forEach((soal, index) => {
+                const indikatorText = soal.indikator_soal_otomatis || "Indikator tidak disertakan oleh AI.";
+                text += `SOAL NO. ${index + 1} | Jenis: ${soal.jenis_soal} | Level: ${soal.level_kognitif}\n`;
+                text += `ELEMEN CP: ${soal.elemen_cp || '-'}\n`;
+                text += `INDIKATOR: ${indikatorText}\n\n`;
+                if(soal.deskripsi_visual_gambar && soal.deskripsi_visual_gambar !== '-') text += `[IDE GAMBAR VISUAL: ${soal.deskripsi_visual_gambar}]\n\n`;
+                if(soal.stimulus && soal.stimulus !== '-') text += `--- STIMULUS ---\n${soal.stimulus}\n\n`;
+                text += `--- PERTANYAAN ---\n${soal.pertanyaan}\n\n`;
+                
+                const jns = soal.jenis_soal || '';
+                if (jns.includes('Benar Salah') || jns.includes('Benar/Salah')) {
+                    text += `--- PILIH ALASAN (Benar/Salah) ---\n`;
+                    soal.opsi_jawaban.forEach(o => text += `[ ] ${o}\n`);
+                    text += `\n`;
+                } else if (jns.includes('Menjodohkan') && soal.opsi_jawaban?.length > 0) {
+                    text += `--- PASANGAN MENJODOHKAN ---\n`;
+                    soal.opsi_jawaban.forEach(o => text += `• - ${o}\n`);
+                    text += `\n`;
+                } else if (jns.includes('Ganda') && soal.opsi_jawaban?.length > 0) {
+                    text += `--- OPSI JAWABAN ---\n`;
+                    soal.opsi_jawaban.forEach((o, i) => {
+                        let prefix = jns.includes('Kompleks') ? '[ ]' : ['A.','B.','C.','D.','E.'][i] || '-.';
+                        text += `${prefix} ${o}\n`;
+                    });
+                    text += `\n`;
+                }
+
+                text += `--- KUNCI JAWABAN ---\n${soal.kunci_jawaban}\n\n`;
+                text += `--- ANALISIS PEDAGOGIS / PEMBAHASAN ---\n${soal.pembahasan}\n`;
+                text += `\n------------------------\n\n`;
+            });
+
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                if(document.execCommand('copy')) showToast('Teks soal berhasil disalin!', 'success');
+                else showToast('Gagal menyalin.', 'error');
+            } catch (err) { showToast('Browser Anda tidak mendukung salin otomatis.', 'error'); }
+            document.body.removeChild(textArea);
+        };
+
+        // --- UNDUH SEBAGAI WORD (.DOC) FORMAT RAPI / KARTU SOAL ---
+        window.downloadAsWord = () => {
+            const res = state.result;
+            if(!res || !res.daftar_soal) return;
+            const jenjang = getJenjangString(res.kelas);
+
+            let htmlContent = `
+                <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                <head>
+                    <meta charset='utf-8'>
+                    <title>Kartu Soal</title>
+                    <style>
+                        body { font-family: 'Times New Roman', serif; font-size: 11pt; color: black; }
+                        .header { text-align: center; margin-bottom: 20px; font-weight: bold; font-size: 12pt; line-height: 1.5; }
+                        table.meta-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                        table.meta-table td { padding: 4px; vertical-align: top; border: none; }
+                    </style>
+                </head>
+                <body>
+            `;
+
+            res.daftar_soal.forEach((soal, index) => {
+                const no = index + 1;
+                const indikatorText = soal.indikator_soal_otomatis || "Indikator tidak disertakan oleh AI.";
+                const elemenCpText = soal.elemen_cp || "-";
+                const jns = soal.jenis_soal || "Pilihan Ganda";
+                
+                // Kategori Level
+                let isL1 = false, isL2 = false, isL3 = false;
+                const t = soal.level_kognitif || "";
+                if (t.includes('C1') || t.includes('C2') || t.includes('L1')) isL1 = true;
+                else if (t.includes('C3') || t.includes('L2')) isL2 = true;
+                else isL3 = true; 
+                
+                // Render Opsi Jawaban
+                let opsiHtml = '';
+                if (jns.includes('Benar Salah') || jns.includes('Benar/Salah')) {
+                    opsiHtml = '<ul style="list-style-type: none; padding-left: 0;">';
+                    if(soal.opsi_jawaban && soal.opsi_jawaban.length > 0) {
+                        soal.opsi_jawaban.forEach(o => opsiHtml += `<li style="margin-bottom: 5px;">[ &nbsp; ] &nbsp; ${o}</li>`);
+                    }
+                    opsiHtml += '</ul>';
+                } else if (jns.includes('Menjodohkan')) {
+                    opsiHtml = '<ul style="list-style-type: disc; padding-left: 20px; margin-top: 10px;">';
+                    if(soal.opsi_jawaban && soal.opsi_jawaban.length > 0) {
+                        soal.opsi_jawaban.forEach(o => {
+                            let text = o.replace(/^[-\u2022]\s*/, ''); 
+                            opsiHtml += `<li style="margin-bottom: 5px;">${text}</li>`;
+                        });
+                    }
+                    opsiHtml += '</ul>';
+                } else if (jns.includes('Ganda') && soal.opsi_jawaban && soal.opsi_jawaban.length > 0) {
+                    opsiHtml = '<ul style="list-style-type: none; padding-left: 0; margin-top: 10px;">';
+                    soal.opsi_jawaban.forEach((o, i) => {
+                        let prefix = jns.includes('Kompleks') ? '[ &nbsp; ]' : `<strong>${['A.','B.','C.','D.','E.'][i]}</strong>`;
+                        opsiHtml += `<li style="margin-bottom: 5px;">${prefix} &nbsp; ${o}</li>`;
+                    });
+                    opsiHtml += '</ul>';
+                } else {
+                    opsiHtml = '<br><br><br>';
+                }
+
+                // Render Visual/Gambar Rapi (Kotak Dashed)
+                let visualHtml = '';
+                if (soal.deskripsi_visual_gambar && soal.deskripsi_visual_gambar.trim() !== '' && soal.deskripsi_visual_gambar !== '-') {
+                    visualHtml = `
+                    <div style="border: 1px dashed black; padding: 10px; margin-bottom: 15px; text-align: center;">
+                        <strong>[Ide Gambar Visual]</strong><br>
+                        <span style="font-style: italic; font-size: 10pt;">${soal.deskripsi_visual_gambar}</span>
+                    </div>`;
+                }
+
+                // Render Stimulus Teks
+                let stimulusHtml = '';
+                if (soal.stimulus && soal.stimulus.trim() !== '' && soal.stimulus !== '-') {
+                    stimulusHtml = `<div style="margin-bottom: 15px; text-align: justify;">${soal.stimulus.replace(/\n/g, '<br>')}</div>`;
+                }
+
+                // Render Layout Kartu Soal
+                htmlContent += `
+                    <div class="header">
+                        KARTU SOAL
+                    </div>
+                    
+                    <table class="meta-table">
+                        <tr>
+                            <td style="width: 15%;">Jenis Sekolah</td><td style="width: 35%;">: ${jenjang}</td>
+                            <td style="width: 15%;">Kurikulum</td><td style="width: 35%;">: ${res.mode === 'Kurmer' ? 'Kurikulum Merdeka' : 'Kerangka Asesmen TKA'}</td>
+                        </tr>
+                        <tr>
+                            <td>Kelas</td><td>: ${res.kelas}</td>
+                            <td>Bentuk Soal</td><td>: ${jns}</td>
+                        </tr>
+                        <tr>
+                            <td>Mata Pelajaran</td><td>: ${res.mapel}</td>
+                            <td>Nama Penyusun</td><td>: ${res.author.nama}</td>
+                        </tr>
+                    </table>
+
+                    <table style="width: 100%; border-collapse: collapse; border: 1px solid black;">
+                        <tr>
+                            <td style="width: 35%; border: 1px solid black; padding: 8px; vertical-align: top;">
+                                <strong>TUJUAN PEMBELAJARAN / TOPIK TKA</strong><br>
+                                ${res.topik}
+                            </td>
+                            <td style="width: 65%; border: 1px solid black; padding: 8px; vertical-align: top;">
+                                <span style="float: right;">
+                                    [ ${isL1 ? 'V' : '&nbsp;&nbsp;'} ] L1/Pemahaman &nbsp;&nbsp;
+                                    [ ${isL2 ? 'V' : '&nbsp;&nbsp;'} ] L2/Aplikasi &nbsp;&nbsp;
+                                    [ ${isL3 ? 'V' : '&nbsp;&nbsp;'} ] L3/Penalaran
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="width: 35%; border: 1px solid black; padding: 8px; vertical-align: top;">
+                                <strong>Elemen pada Capaian Pembelajaran / Domain</strong><br>
+                                ${elemenCpText}
+                            </td>
+                            <td rowspan="3" style="width: 65%; border: 1px solid black; padding: 0; vertical-align: top;">
+                                <div style="text-align: center; font-weight: bold; border-bottom: 1px solid black; padding: 5px;">RUMUSAN BUTIR SOAL</div>
+                                <table style="width: 100%; border-collapse: collapse; border: none;">
+                                    <tr>
+                                        <td style="width: 18%; border-right: 1px solid black; padding: 0; vertical-align: top;">
+                                            <div style="text-align: center; font-weight: bold; border-bottom: 1px solid black; padding: 8px;">Nomor<br>Soal</div>
+                                            <div style="text-align: center; font-weight: bold; font-size: 14pt; border-bottom: 1px solid black; padding: 15px;">${no}</div>
+                                            <div style="text-align: center; font-weight: bold; border-bottom: 1px solid black; padding: 8px;">Kunci<br>Jawaban</div>
+                                            <div style="text-align: center; font-weight: bold; padding: 15px; word-wrap: break-word;">${soal.kunci_jawaban}</div>
+                                        </td>
+                                        <td style="width: 82%; padding: 15px; vertical-align: top;">
+                                            ${visualHtml}
+                                            ${stimulusHtml}
+                                            <div style="margin-bottom: 10px; text-align: justify;">${soal.pertanyaan.replace(/\n/g, '<br>')}</div>
+                                            ${opsiHtml}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="width: 35%; border: 1px solid black; padding: 8px; vertical-align: top;">
+                                <strong>MATERI / KONTEKS</strong><br>
+                                ${state.materiEsensial || 'Konteks terlampir pada soal'}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="width: 35%; border: 1px solid black; padding: 8px; vertical-align: top;">
+                                <strong>INDIKATOR SOAL</strong><br>
+                                ${indikatorText}
+                            </td>
+                        </tr>
+                    </table>
+                    
+                    <div style="border: 1px solid black; padding: 10px; margin-top: 15px; margin-bottom: 30px;">
+                        <strong>Analisis Pedagogis / Pembahasan:</strong><br>
+                        ${soal.pembahasan.replace(/\n/g, '<br>')}
+                    </div>
+                    <br style="page-break-before: always;">
+                `;
+            });
+
+            htmlContent += `</body></html>`;
+
+            const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Kartu_Soal_${res.mapel.replace(/\s+/g, '_')}_Kelas_${res.kelas}.doc`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            showToast('Kartu Soal (Word) berhasil diunduh dengan format rapi!', 'success');
+        };
+
+        // --- MAIN AI GENERATION ---
+        async function generateSoal() {
+            let finalTP = "";
+            const jenjang = getJenjangString(state.kelas);
+            
+            if (state.mode === 'Kurmer') {
+                let selectedTPs = [...state.tujuanPembelajaran].filter(tp => tp !== 'Lainnya');
+                if (state.tujuanPembelajaran.includes('Lainnya') && state.customTP.trim()) {
+                    selectedTPs.push(state.customTP.trim());
+                }
+                if (selectedTPs.length === 0) { showToast("Pilih/isi minimal 1 Tujuan Pembelajaran.", 'error'); return; }
+                finalTP = selectedTPs.join('; ');
+            } else {
+                if (state.topikTKA.length === 0) { showToast("Pilih minimal 1 Matriks Kompetensi.", 'error'); return; }
+                finalTP = state.topikTKA.join('; ');
+            }
+
+            if (!state.isFormValid || state.totalSoal === 0) { showToast("Silakan atur komposisi level kognitif dengan benar.", 'error'); return; }
+
+            state.loading = true;
+            state.result = null;
+            render();
+
+            const apiKey = "";
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            let rincianKomposisi = [];
+            JENIS_SOAL_LIST.forEach(jns => {
+                if(state.komposisi[jns].aktif && state.komposisi[jns].jumlah > 0) {
+                    let lvls = state.komposisi[jns].levels;
+                    let lvlNames = lvls.map(l => state.mode === 'Kurmer' ? LEVEL_MAP[l] : LEVEL_MAP_TKA[l]).join(', ');
+                    rincianKomposisi.push(`- 1 soal jenis "${jns}" (Target Level Kognitif: ${lvlNames})`);
+                }
+            });
+
+            let pedomanTKA = "";
+            let pemahamanKognitif = "";
+            
+            if (state.mode === 'TKA') {
+                pedomanTKA = `
+                PEDOMAN KHUSUS ASESMEN TKA:
+                - Mata Pelajaran Uji: ${state.mapelTKA}.
+                - STIMULUS WAJIB ADA: Setiap soal TKA wajib memiliki stimulus berupa teks informasi/fiksi, tabel, grafik, atau kasus nyata. Tanpa stimulus, instrumen dianggap gagal.
+                - FORMAT PG KOMPLEKS TKA: Harus berupa pernyataan-pernyataan analitis terkait stimulus yang menuntut peserta didik memilih "Benar/Salah" atau "Ya/Tidak".`;
+                
+                pemahamanKognitif = `
+                PRINSIP LEVEL KOGNITIF TKA:
+                - L1 (Pemahaman / Menemukan Informasi): Fokus pada mengingat fakta dasar, atau menemukan informasi tersurat secara langsung di dalam stimulus.
+                - L2 (Penerapan / Menginterpretasi & Mengintegrasikan): Fokus pada menerapkan konsep pada situasi yang familiar, atau menghubungkan informasi di dalam stimulus.
+                - L3 (Penalaran / Mengevaluasi & Merefleksi): Menuntut penyelesaian masalah non-rutin, sintesis data kompleks, atau merefleksikan isi teks terhadap pengalaman di luar teks.`;
+            } else {
+                let isHOTS = JENIS_SOAL_LIST.some(j => state.komposisi[j].aktif && state.komposisi[j].levels.some(l => l.includes('C4') || l.includes('C5') || l.includes('C6')));
+                let isLOTS = JENIS_SOAL_LIST.some(j => state.komposisi[j].aktif && state.komposisi[j].levels.some(l => l.includes('C1') || l.includes('C2') || l.includes('C3')));
+                if (isHOTS) pemahamanKognitif += `\nPRINSIP HOTS (L3/C4-C6): Menuntut penalaran analitis, evaluatif, atau kreasi. Siswa memproses stimulus.`;
+                if (isLOTS) pemahamanKognitif += `\nPRINSIP LOTS (L1-L2/C1-C3): Fokus pada pemahaman konsep dasar, atau menerapkan prosedur ke masalah rutin.`;
+            }
+
+            let prinsipStimulus = `
+            PRINSIP PENYUSUNAN STIMULUS:
+            - Fungsi Stimulus: Berfungsi mutlak sebagai media berpikir peserta didik. Jawaban tidak boleh sekadar mengandalkan ingatan.
+            - Pemisahan Deskripsi Gambar & Teks: Anda memiliki 2 properti terpisah: 'stimulus' untuk teks bacaan, dan 'deskripsi_visual_gambar' untuk instruksi pembuatan gambar. Jika stimulus butuh gambar/tabel, isi properti 'deskripsi_visual_gambar' secara detail. Jangan gabungkan instruksi gambar ke dalam teks bacaan!`;
+
+            let aturanKhusus = `ATURAN KELAS: Diksi bahasa dan bobot masalah WAJIB disesuaikan dengan tingkat kognitif siswa jenjang ${jenjang} Kelas ${state.kelas}.`;
+
+            let prompt = `Anda adalah Ahli Evaluasi Pendidikan Nasional (Pusmendik). Buat instrumen evaluasi ${jenjang} Kelas ${state.kelas}. 
+            Domain / Mapel: ${state.mode === 'Kurmer' ? state.mapel : state.mapelTKA}.
+            Tujuan Pembelajaran / Matriks TKA: ${state.mode === 'Kurmer' ? finalTP : state.topikTKA}.
+            Materi Tambahan / Konteks: ${state.materiEsensial}.
+            
+            TUGAS WAJIB:
+            Buat TEPAT 1 soal (HANYA SATU SOAL) dengan spesifikasi komposisi jenis soal dan target level kognitif berikut:
+            ${rincianKomposisi.join('\n')}
+            
+            ${prinsipStimulus}
+
+            ATURAN UMUM SOAL:
+            1. INDIKATOR SOAL: Wajib format "Disajikan [stimulus], peserta didik dapat [KKO] [materi]".
+            2. ELEMEN CP / DOMAIN: Tentukan secara akurat nama "Elemen CP" (jika reguler) atau "Domain/Elemen TKA" (jika TKA) yang berkaitan dengan materi ini.
+            3. Jika soal "Pilihan Ganda Kompleks": Wajib buat tepat 4 pernyataan pada opsi jawaban.
+            4. Jika soal "Menjodohkan": buatlah daftar pasangan premis dan respons yang tepat di dalam array \`opsi_jawaban\` (contoh format di array: "Premis A berpasangan dengan Respons B").
+            5. Jika soal "Benar Salah beserta alasan": opsi_jawaban wajib berisi pilihan alasan.
+            6. Jika soal "Isian" atau "Uraian": opsi_jawaban biarkan array KOSONG [].
+               
+            ${pemahamanKognitif}
+            ${aturanKhusus}
+            ${pedomanTKA}`;
+
+            try {
+                const data = await fetchWithBackoff(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { parts: [{ text: "Respon wajib format JSON murni. Array 'daftar_soal' wajib diisi tepat 1 objek soal. Gunakan Bahasa Indonesia standar EYD." }] },
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    daftar_soal: {
+                                        type: "ARRAY",
+                                        items: {
+                                            type: "OBJECT",
+                                            properties: {
+                                                jenis_soal: { type: "STRING", description: "Wajib diisi tepat salah satu: Pilihan Ganda / Pilihan Ganda Kompleks / Menjodohkan / Benar Salah beserta alasan / Isian / Uraian" },
+                                                elemen_cp: { type: "STRING", description: "Nama Elemen CP / Domain yang sesuai dengan mata pelajaran dan materi/topik." },
+                                                indikator_soal_otomatis: { type: "STRING" },
+                                                level_kognitif: { type: "STRING", description: "Tuliskan spesifik (misal: L3 - Penalaran / C4 - Menganalisis)" },
+                                                deskripsi_visual_gambar: { type: "STRING", description: "Instruksi deskripsi visual gambar. Jika tidak butuh gambar, isi '-'" },
+                                                stimulus: { type: "STRING", description: "Teks bacaan murni." },
+                                                pertanyaan: { type: "STRING" },
+                                                opsi_jawaban: { type: "ARRAY", items: { type: "STRING" } },
+                                                kunci_jawaban: { type: "STRING" },
+                                                pembahasan: { type: "STRING" }
+                                            },
+                                            required: ["jenis_soal", "elemen_cp", "indikator_soal_otomatis", "level_kognitif", "deskripsi_visual_gambar", "stimulus", "pertanyaan", "opsi_jawaban", "kunci_jawaban", "pembahasan"]
+                                        }
+                                    }
+                                },
+                                required: ["daftar_soal"]
+                            }
+                        }
+                    })
+                });
+                
+                let resText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (resText) {
+                    // PEMBERSIH MARKDOWN (KRUSIAL UNTUK MENCEGAH CRASH PARSING JSON)
+                    resText = resText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+                    
+                    state.result = {
+                        ...JSON.parse(resText),
+                        mode: state.mode, mapel: state.mode === 'Kurmer' ? state.mapel : state.mapelTKA,
+                        kelas: state.kelas, author: state.identity, topik: state.mode === 'Kurmer' ? finalTP : state.topikTKA
+                    };
+                    showToast(`1 Instrumen Kartu Soal berhasil diracik!`, 'success');
+                } else throw new Error('Respons kosong.');
+            } catch (err) {
+                console.error(err);
+                if (err.message && (err.message.includes('401') || err.message.includes('400') || err.message.includes('API_KEY_INVALID'))) {
+                    showToast('Gagal: API Key tidak valid atau kosong. Pastikan Anda telah memasukkan Kunci API Gemini yang benar.', 'error');
+                } else if (err.message && err.message.includes('404')) {
+                     showToast('Gagal: Model AI tidak ditemukan. Pastikan Anda memiliki koneksi internet yang stabil.', 'error');
+                } else if (err.message && err.message.includes('Unexpected token')) {
+                     showToast('Gagal membaca data dari AI. Silakan coba klik tombol Buat Kartu Soal sekali lagi.', 'error');
+                } else {
+                    showToast('Gagal memuat soal. Pastikan koneksi internet Anda stabil atau cek kembali API Key Anda.', 'error');
+                }
+            } finally {
+                state.loading = false;
+                render();
+                if(state.result) setTimeout(() => document.getElementById('result-target')?.scrollIntoView({behavior: 'smooth', block:'start'}), 300);
+            }
+        }
+
+        // --- UI RENDERERS ---
+
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = state.view === 'home' ? renderHome() : renderGenerator();
+            lucide.createIcons();
+        }
+
+        function renderHome() {
+            return `
+            <div class="py-8 px-4 flex items-center justify-center relative w-full">
+                <div class="w-full max-w-4xl mx-auto relative z-10">
+                    <div class="text-center space-y-6 glass-card p-6 sm:p-14 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl mx-auto w-full">
+                        <div class="inline-flex items-center justify-center mb-2"><img src="https://i.imgur.com/4eydkJ3.png" alt="Logo" class="w-20 h-20 sm:w-28 sm:h-28 object-contain drop-shadow-md" /></div>
+                        <div class="space-y-3">
+                            <h1 class="text-2xl sm:text-5xl font-bold text-blue-950 tracking-tight leading-tight">GEN-ALPA <br class="hidden sm:block" /><span class="text-blue-900 font-extrabold text-xl sm:text-4xl">Generator Kartu Soal</span></h1>
+                            <p class="text-slate-700 max-w-2xl mx-auto text-sm sm:text-lg leading-relaxed font-semibold">Platform penyusun Instrumen Kartu Soal Terpadu Jenjang SD, SMP, SMA (LOTS/HOTS & TKA).</p>
+                        </div>
+                        <div class="max-w-md mx-auto bg-white/90 p-5 rounded-2xl border border-blue-100 shadow-inner space-y-3">
+                            <h3 class="text-blue-900 text-sm font-bold flex items-center justify-center gap-2"><i data-lucide="user" class="w-4 h-4"></i> Profil Pengampu</h3>
+                            <div class="relative group">
+                                <input type="text" placeholder="Nama Lengkap Guru" value="${state.identity.nama}" oninput="handleIdentityInput('nama', this.value)" class="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-blue-900 focus:bg-white transition-all outline-none font-bold text-slate-800 text-sm" />
+                                <i data-lucide="user" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-blue-900"></i>
+                            </div>
+                            <div class="relative group">
+                                <input type="text" placeholder="Nama Sekolah / Instansi" value="${state.identity.instansi}" oninput="handleIdentityInput('instansi', this.value)" class="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-blue-900 focus:bg-white transition-all outline-none font-bold text-slate-800 text-sm" />
+                                <i data-lucide="school" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-blue-900"></i>
+                            </div>
+                        </div>
+                        <div class="pt-2">
+                            <button id="btn-start" ${!state.isFormValid ? 'disabled' : ''} onclick="navigate('generator')" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 font-bold py-3.5 px-8 rounded-full transition-all shadow-lg active:scale-95 text-sm sm:text-lg ${state.isFormValid ? 'bg-blue-900 hover:bg-blue-800 text-white shadow-blue-900/30' : 'bg-slate-300 text-slate-500 cursor-not-allowed'}">
+                                <i data-lucide="sparkles" class="w-5 h-5 ${state.isFormValid ? 'text-amber-400' : ''}"></i> Buat Kartu Soal <i data-lucide="arrow-right" class="w-5 h-5 ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renderGenerator() {
+            const fase = getFase(state.kelas);
+            const tps = TP_DATA[state.mapel]?.[fase] || [];
+            
+            return `
+            <div class="py-6 sm:py-10 px-4 sm:px-6 lg:px-8 font-edutech text-slate-800 relative z-10 w-full">
+                <div class="max-w-7xl mx-auto space-y-6 w-full">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/50 no-print glass-card p-4 rounded-3xl">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 bg-white rounded-xl shadow-sm border border-slate-200 shrink-0"><img src="https://i.imgur.com/4eydkJ3.png" class="w-8 h-8 sm:w-10 sm:h-10 object-contain"/></div>
+                            <div>
+                                <h1 class="text-base sm:text-xl font-extrabold text-blue-950">GEN-ALPA Kartu Soal</h1>
+                                <p class="text-[10px] sm:text-xs text-slate-600 font-bold uppercase tracking-wider">${state.identity.nama} | ${state.identity.instansi}</p>
+                            </div>
+                        </div>
+                        <button onclick="navigate('home')" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-slate-600 font-bold px-4 py-2.5 bg-white/90 rounded-xl border border-slate-200 text-sm shadow-sm hover:bg-white hover:text-blue-900 transition-colors"><i data-lucide="arrow-left" class="w-4 h-4"></i> Beranda</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full">
+                        <div class="lg:col-span-5 space-y-6 no-print w-full">
+                            <div class="glass-card rounded-3xl shadow-lg border border-slate-200 p-5 sm:p-6 relative overflow-hidden">
+                                <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-blue-700 to-indigo-900"></div>
+                                <div class="flex bg-slate-100/80 p-1.5 rounded-xl mb-6 border border-slate-200/60 backdrop-blur-sm">
+                                    <button onclick="setMode('Kurmer')" class="flex-1 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${state.mode === 'Kurmer' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">Asesmen Reguler</button>
+                                    <button onclick="setMode('TKA')" class="flex-1 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${state.mode === 'TKA' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">Asesmen TKA</button>
+                                </div>
+
+                                <form onsubmit="event.preventDefault(); generateSoal();" class="space-y-4">
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div class="col-span-2"><label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Pilih Jenjang & Kelas</label>
+                                            <select onchange="handleKelasChange(this.value);" class="w-full rounded-xl border-slate-200 border-2 p-2.5 bg-white/90 font-bold text-sm text-slate-800 focus:border-blue-500 outline-none">
+                                                ${state.mode === 'Kurmer' 
+                                                    ? [1,2,3,4,5,6,7,8,9,10,11,12].map(k => `<option value="${k}" ${state.kelas == k ? 'selected' : ''}>Kelas ${k} ${k<=6?'SD':k<=9?'SMP':'SMA'} (Fase ${getFase(k)})</option>`).join('') 
+                                                    : [6,9,12].map(k => `<option value="${k}" ${state.kelas == k ? 'selected' : ''}>Kelas ${k} ${k==6?'SD':k==9?'SMP':'SMA'} (AKM/TKA)</option>`).join('')
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    ${state.mode === 'Kurmer' ? renderKurmerForm(tps) : renderTKAForm()}
+                                    ${renderKomposisiForm()}
+
+                                    <button ${state.loading || !state.isFormValid ? 'disabled' : ''} type="submit" class="w-full mt-4 bg-blue-900 hover:bg-blue-800 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-3 transition-all active:scale-95 text-sm sm:text-base shadow-lg disabled:bg-slate-300 disabled:text-slate-500">
+                                        ${state.loading ? `<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> Meracik 1 Kartu Soal...` : `<i data-lucide="sparkles" class="w-5 h-5 text-amber-400"></i> Buat 1 Kartu Soal Sekarang`}
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div id="result-target" class="lg:col-span-7 flex flex-col h-full print-area w-full">
+                            ${state.result ? renderResult() : renderEmptyState()}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        function renderMapelOptionsHtml() {
+            const k = parseInt(state.kelas);
+            let html = '';
+            
+            if (k <= 6) {
+                DAFTAR_MAPEL.SD.forEach(s => html += `<option value="${s}" ${state.mapel === s ? 'selected' : ''}>${s}</option>`);
+            } else if (k <= 9) {
+                DAFTAR_MAPEL.SMP.forEach(s => html += `<option value="${s}" ${state.mapel === s ? 'selected' : ''}>${s}</option>`);
+            } else if (k === 10) {
+                DAFTAR_MAPEL.SMA_E.forEach(s => html += `<option value="${s}" ${state.mapel === s ? 'selected' : ''}>${s}</option>`);
+            } else {
+                DAFTAR_MAPEL.SMA_F.forEach(group => {
+                    html += `<optgroup label="${group.group}">`;
+                    group.items.forEach(s => html += `<option value="${s}" ${state.mapel === s ? 'selected' : ''}>${s}</option>`);
+                    html += `</optgroup>`;
+                });
+            }
+            return html;
+        }
+
+        function renderKurmerForm(tps) {
+            return `
+            <div><label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Mata Pelajaran</label>
+                <select onchange="state.mapel = this.value; updateTPs(); render();" class="w-full rounded-xl border-slate-200 border-2 p-2.5 bg-white/90 font-bold text-sm text-slate-800 focus:border-blue-500 outline-none">
+                    ${renderMapelOptionsHtml()}
+                </select>
+            </div>
+            <div class="p-4 bg-blue-50/30 rounded-xl border border-blue-100 space-y-4 shadow-inner">
+                <div><label class="text-[10px] font-bold text-blue-900 uppercase mb-1.5 block"><i data-lucide="target" class="w-3 h-3 inline pb-0.5"></i> Tujuan Pembelajaran (Fase ${getFase(state.kelas)})</label>
+                    <div class="max-h-48 overflow-y-auto p-2 border-2 border-slate-200 rounded-xl bg-white shadow-sm space-y-1">
+                        ${tps.length === 0 ? `<div class="p-3 text-xs font-semibold text-amber-600 bg-amber-50 rounded-lg border border-amber-200">Database TP belum tersedia untuk mapel ini di Fase ${getFase(state.kelas)}. Silakan ketik manual di bawah.</div>` : tps.map(tp => `
+                            <label class="flex items-start gap-2.5 cursor-pointer p-2 hover:bg-slate-50 rounded-lg transition-colors border border-transparent hover:border-slate-200">
+                                <input type="checkbox" class="mt-0.5 w-4 h-4 accent-blue-600 rounded shrink-0 cursor-pointer" value="${tp}" onchange="toggleTP(this.value)" ${state.tujuanPembelajaran.includes(tp) ? 'checked' : ''} />
+                                <span class="text-xs font-semibold text-slate-700 leading-relaxed">${tp}</span>
+                            </label>
+                        `).join('')}
+                        <label class="flex items-start gap-2.5 cursor-pointer p-2 hover:bg-slate-50 rounded-lg transition-colors border-t border-slate-100 mt-2">
+                            <input type="checkbox" class="mt-0.5 w-4 h-4 accent-blue-600 rounded shrink-0 cursor-pointer" value="Lainnya" onchange="toggleTP('Lainnya')" ${state.tujuanPembelajaran.includes('Lainnya') ? 'checked' : ''} />
+                            <span class="text-xs font-bold text-blue-700 leading-relaxed">++ Ketik Manual / Tujuan Pembelajaran Lainnya ++</span>
+                        </label>
+                    </div>
+                    ${state.tujuanPembelajaran.includes('Lainnya') ? `<textarea oninput="state.customTP = this.value" placeholder="Isi TP manual (pisahkan dengan koma atau baris baru)..." class="w-full mt-3 rounded-xl border-blue-400 border-2 p-3 text-xs focus:ring-0 outline-none shadow-sm">${state.customTP}</textarea>` : ''}
+                </div>
+                <div><label class="text-[10px] font-bold text-amber-600 uppercase mb-1.5 block"><i data-lucide="bookmark" class="w-3 h-3 inline pb-0.5"></i> Konteks / Materi Esensial (Opsional)</label>
+                    <input oninput="state.materiEsensial = this.value" placeholder="Cth: Ekosistem Laut" class="w-full rounded-xl border-2 border-slate-200 p-2.5 bg-white text-xs text-slate-700 focus:border-amber-400 outline-none" value="${state.materiEsensial}" />
+                </div>
+            </div>
+            `;
+        }
+
+        function renderTKAForm() {
+            const jenjang = getJenjangString(state.kelas);
+            const tkaOptions = TKA_MATRIKS_TOPIK[jenjang]?.[state.mapelTKA] || [];
+            
+            return `
+            <div><label class="text-[10px] font-bold text-slate-500 uppercase mb-1 block">Mata Pelajaran Asesmen TKA</label>
+                <select onchange="state.mapelTKA = this.value; updateTPs(); render();" class="w-full rounded-xl border-indigo-200 border-2 p-2.5 bg-indigo-50 font-bold text-sm text-indigo-950 focus:border-indigo-500 outline-none">
+                    <option value="Matematika" ${state.mapelTKA === 'Matematika' ? 'selected' : ''}>Matematika</option>
+                    <option value="Bahasa Indonesia" ${state.mapelTKA === 'Bahasa Indonesia' ? 'selected' : ''}>Bahasa Indonesia</option>
+                </select>
+            </div>
+            <div class="p-4 bg-indigo-50/30 rounded-xl border border-indigo-100 space-y-4 shadow-inner">
+                <div><label class="text-[10px] font-bold text-indigo-900 block mb-1.5"><i data-lucide="layers" class="w-3 h-3 inline pb-0.5"></i> MATRIKS KOMPETENSI TKA ${jenjang} (Pilih Lebih Dari 1)</label>
+                    <div class="max-h-48 overflow-y-auto p-2 border-2 border-slate-200 rounded-xl bg-white shadow-sm space-y-1">
+                        ${tkaOptions.map(t => `
+                            <label class="flex items-start gap-2.5 cursor-pointer p-2 hover:bg-slate-50 rounded-lg transition-colors border border-transparent hover:border-slate-200">
+                                <input type="checkbox" class="mt-0.5 w-4 h-4 accent-indigo-600 rounded shrink-0 cursor-pointer" value="${t}" onchange="toggleTopikTKA(this.value)" ${state.topikTKA.includes(t) ? 'checked' : ''} />
+                                <span class="text-xs font-semibold text-slate-700 leading-relaxed">${t}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function renderKomposisiForm() {
+            let html = `<div class="mt-6 border-t-2 border-slate-100 pt-4">
+                <div class="flex items-center justify-between mb-3">
+                    <label class="text-xs font-black text-slate-700 uppercase tracking-widest"><i data-lucide="sliders" class="w-4 h-4 inline pb-0.5 text-blue-600"></i> Pilih Jenis Soal</label>
+                </div>
+                <div class="space-y-3">`;
+            
+            JENIS_SOAL_LIST.forEach(jenis => {
+                const comp = state.komposisi[jenis];
+
+                let levelOptions = [];
+                if (state.mode === 'Kurmer') {
+                    levelOptions = [
+                        {val: 'C1', lbl: 'C1'}, {val: 'C2', lbl: 'C2'}, {val: 'C3', lbl: 'C3'}, 
+                        {val: 'C4', lbl: 'C4'}, {val: 'C5', lbl: 'C5'}, {val: 'C6', lbl: 'C6'}
+                    ];
+                } else {
+                    levelOptions = [ 
+                        {val: 'L1', lbl: 'L1 (Pemahaman)'}, 
+                        {val: 'L2', lbl: 'L2 (Penerapan)'}, 
+                        {val: 'L3', lbl: 'L3 (Penalaran)'} 
+                    ];
+                }
+
+                html += `
+                <div class="border-2 transition-all duration-200 ${comp.aktif ? 'border-blue-400 bg-white shadow-md' : 'border-slate-200 bg-slate-50/50 opacity-80'} rounded-xl p-3 sm:p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <label class="flex items-center gap-3 cursor-pointer flex-1 select-none">
+                            <input type="radio" name="jenisSoalRadio" onchange="toggleJenis('${jenis}')" ${comp.aktif ? 'checked' : ''} class="w-5 h-5 text-blue-600 accent-blue" />
+                            <span class="font-bold text-sm sm:text-base ${comp.aktif ? 'text-blue-950' : 'text-slate-500'}">${jenis}</span>
+                        </label>
+                    </div>
+                    
+                    ${comp.aktif ? `
+                    <div class="mt-3 pt-3 border-t border-slate-100 animate-fade-in">
+                        <p class="text-[10px] text-slate-400 font-bold mb-2 uppercase tracking-wide">Pilih Level Kognitif:</p>
+                        <div class="flex flex-wrap gap-1.5 sm:gap-2">
+                            ${levelOptions.map(opt => `
+                                <label class="cursor-pointer">
+                                    <input type="checkbox" onchange="toggleLevel('${jenis}', '${opt.val}')" ${comp.levels.includes(opt.val) ? 'checked' : ''} class="peer sr-only" />
+                                    <span class="inline-block px-2.5 py-1 rounded-md border-2 border-slate-200 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-[10px] sm:text-xs font-extrabold text-slate-500 transition-all select-none hover:bg-slate-100">${opt.lbl}</span>
+                                </label>
+                            `).join('')}
+                        </div>
+                        ${comp.levels.length === 0 ? `<p class="text-[10px] text-red-500 font-bold mt-2 animate-pulse">*Wajib pilih minimal 1 level!</p>` : ''}
+                    </div>` : ''}
+                </div>`;
+            });
+
+            state.isFormValid = JENIS_SOAL_LIST.some(t => state.komposisi[t].aktif && state.komposisi[t].levels.length > 0);
+
+            html += `</div>
+                <div class="flex items-center justify-between px-3 mt-4 bg-slate-100 p-3 rounded-xl border border-slate-200">
+                    <span class="text-xs font-black text-slate-500 uppercase tracking-widest">Total Output</span>
+                    <span class="text-lg font-black text-blue-900">1 <span class="text-xs text-slate-500">Kartu Soal</span></span>
+                </div>
+            </div>`;
+            return html;
+        }
+
+        function renderResult() {
+            const res = state.result;
+            if(!res || !res.daftar_soal) return renderEmptyState();
+
+            let headerHtml = `
+                <div class="bg-gradient-to-r from-blue-900 to-indigo-900 p-6 sm:p-8 w-full text-white relative overflow-hidden">
+                    <div class="absolute top-0 right-0 opacity-10"><i data-lucide="file-badge" class="w-32 h-32 -mt-4 -mr-4"></i></div>
+                    <div class="relative z-10 flex flex-col lg:flex-row justify-between items-start gap-4 mb-6">
+                        <div class="space-y-1">
+                            <h2 class="text-xl sm:text-2xl font-black uppercase tracking-widest">SOAL</h2>
+                            <p class="text-sm text-blue-200 font-medium flex items-center gap-2"><i data-lucide="user" class="w-4 h-4"></i> ${res.author.nama} | ${res.author.instansi}</p>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                            <button onclick="copyToClipboard()" class="no-print w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white/20 hover:bg-white/30 text-white font-bold py-2.5 px-5 rounded-xl transition-all text-sm backdrop-blur border border-white/30"><i data-lucide="copy" class="w-4 h-4"></i> Salin Teks</button>
+                            <button onclick="downloadAsWord()" class="no-print w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-bold py-2.5 px-5 rounded-xl transition-all text-sm shadow-lg shadow-emerald-900/50 border border-emerald-400"><i data-lucide="file-down" class="w-4 h-4"></i> Unduh Kartu Soal (Word)</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm w-full">
+                        <div class="bg-black/20 p-3 rounded-lg border border-white/10 backdrop-blur"><p class="text-[9px] text-blue-300 font-bold uppercase mb-0.5">Mapel / Domain TKA</p><p class="font-bold">${res.mapel}</p></div>
+                        <div class="bg-black/20 p-3 rounded-lg border border-white/10 backdrop-blur"><p class="text-[9px] text-blue-300 font-bold uppercase mb-0.5">Kelas / Mode</p><p class="font-bold">Kelas ${res.kelas} ${getJenjangString(res.kelas)} / ${res.mode}</p></div>
+                        <div class="sm:col-span-2 bg-black/20 p-4 rounded-lg border border-white/10 backdrop-blur mt-1"><p class="text-[9px] text-blue-300 font-bold uppercase mb-1">Target TP / Matriks TKA</p><p class="font-semibold italic text-blue-50 leading-relaxed">"${res.topik}"</p></div>
+                    </div>
+                </div>
+            `;
+
+            let soalListHtml = res.daftar_soal.map((soal, index) => {
+                const jns = soal.jenis_soal || "Pilihan Ganda";
+                const t = soal.level_kognitif || "";
+                
+                let kategoriLevel = "LOTS/HOTS"; let levelColor = "text-slate-800 bg-slate-100 border-slate-300";
+                if (t.includes('C1') || t.includes('C2') || t.includes('L1')) { kategoriLevel = "L1 / Pemahaman"; levelColor = "text-emerald-800 bg-emerald-100 border-emerald-300"; } 
+                else if (t.includes('C3') || t.includes('L2')) { kategoriLevel = "L2 / Aplikasi"; levelColor = "text-emerald-800 bg-emerald-100 border-emerald-300"; } 
+                else if (t.includes('C4') || t.includes('C5') || t.includes('C6') || t.includes('L3') || t.includes('HOTS')) { kategoriLevel = "L3 / Penalaran (HOTS)"; levelColor = "text-amber-700 bg-amber-100 border-amber-300"; }
+
+                let opsiHtml = "";
+                if (jns.includes('Benar Salah') || jns.includes('Benar/Salah')) {
+                    opsiHtml = `<div class="mt-5 p-4 bg-slate-50 border-2 border-slate-200 border-dashed rounded-xl"><p class="text-slate-500 uppercase text-[10px] font-bold tracking-widest mb-3">Tentukan Benar/Salah beserta Alasan:</p><ul class="space-y-2">`;
+                    if(soal.opsi_jawaban) soal.opsi_jawaban.forEach(o => opsiHtml += `<li class="flex gap-3 text-sm font-bold text-slate-700"><div class="w-5 h-5 border-2 border-slate-400 rounded-md bg-white shrink-0"></div>${o}</li>`);
+                    opsiHtml += `</ul></div>`;
+                } else if (jns.includes('Menjodohkan') && soal.opsi_jawaban) {
+                    opsiHtml = `<div class="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4"><p class="text-slate-500 uppercase text-[10px] font-bold tracking-widest mb-3">Pasangan Menjodohkan:</p><ul class="space-y-2">`;
+                    soal.opsi_jawaban.forEach(o => {
+                        opsiHtml += `<li class="flex items-center gap-3 text-sm font-bold text-slate-700 before:content-[''] before:w-1.5 before:h-1.5 before:bg-blue-500 before:rounded-full">${o}</li>`;
+                    });
+                    opsiHtml += `</ul></div>`;
+                } else if (jns.includes('Ganda') && soal.opsi_jawaban) {
+                    opsiHtml = `<div class="grid gap-2.5 w-full mt-4">`;
+                    soal.opsi_jawaban.forEach((o, i) => {
+                        let isComplex = jns.includes('Kompleks');
+                        opsiHtml += `<div class="flex items-start gap-3 p-3 rounded-lg border border-slate-200 font-semibold text-slate-700 bg-white text-sm transition-colors hover:border-blue-300 hover:bg-blue-50/30">
+                            ${isComplex ? `<div class="mt-0.5 w-5 h-5 border-2 border-slate-300 rounded shrink-0 bg-slate-50"></div>` : `<span class="w-6 h-6 flex items-center justify-center bg-blue-100 text-blue-900 rounded-full shrink-0 text-[11px] font-black border border-blue-200">${['A','B','C','D','E'][i] || '-'}</span>`}
+                            <span class="leading-relaxed pt-0.5">${o}</span>
+                        </div>`;
+                    });
+                    opsiHtml += `</div>`;
+                } else {
+                    opsiHtml = `<div class="w-full h-24 border-b-2 border-dashed border-slate-300 flex items-end justify-center pb-2 mt-6"><p class="text-slate-300 font-bold uppercase tracking-widest text-[10px]">Area Jawaban / Uraian</p></div>`;
+                }
+
+                let deskripsiVisual = "";
+                if(soal.deskripsi_visual_gambar && soal.deskripsi_visual_gambar !== '' && soal.deskripsi_visual_gambar !== '-') {
+                    deskripsiVisual = `<div class="bg-amber-50 p-4 rounded-xl border-2 border-dashed border-amber-300 mb-4 shadow-sm text-center"><p class="text-[10px] font-black text-amber-600 mb-1.5 uppercase tracking-widest flex items-center justify-center gap-1"><i data-lucide="image" class="w-4 h-4"></i> Ide Gambar Visual</p><p class="text-amber-900 text-sm font-medium italic">${soal.deskripsi_visual_gambar}</p></div>`;
+                }
+
+                let stimulusHtml = "";
+                if(soal.stimulus && soal.stimulus !== '' && soal.stimulus !== '-') {
+                    stimulusHtml = `<div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4 shadow-inner text-justify"><p class="text-[9px] font-black text-slate-400 mb-1.5 uppercase tracking-widest flex items-center gap-1"><i data-lucide="file-text" class="w-3 h-3"></i> Teks Stimulus</p><p class="text-slate-800 text-sm leading-relaxed font-medium">${soal.stimulus.replace(/\n/g, '<br>')}</p></div>`;
+                }
+
+                return `
+                <div class="p-5 sm:p-8 flex-grow bg-white w-full border-b-[8px] border-slate-100 last:border-b-0">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-3">
+                            <span class="font-bold text-blue-900 text-xs sm:text-sm bg-blue-50 px-2.5 py-1 rounded-md border border-blue-100">${jns}</span>
+                        </div>
+                        <span class="px-3 py-1 rounded-md font-extrabold text-[10px] border ${levelColor} shadow-sm">${kategoriLevel}</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                        <div class="bg-indigo-50/50 p-3 rounded-lg border border-indigo-100">
+                            <p class="text-[9px] text-indigo-500 font-bold uppercase mb-1">Elemen CP / Domain</p>
+                            <p class="font-semibold text-indigo-950 text-xs">${soal.elemen_cp || "-"}</p>
+                        </div>
+                        <div class="bg-indigo-50/50 p-3 rounded-lg border border-indigo-100">
+                            <p class="text-[9px] text-indigo-500 font-bold uppercase mb-1">Indikator Soal</p>
+                            <p class="font-semibold text-indigo-950 text-xs">${soal.indikator_soal_otomatis || "-"}</p>
+                        </div>
+                    </div>
+
+                    ${deskripsiVisual}
+                    ${stimulusHtml}
+
+                    <div class="font-black text-slate-900 text-base leading-snug break-words mb-4 pl-1">${soal.pertanyaan.replace(/\n/g, '<br>')}</div>
+                    ${opsiHtml}
+                    
+                    <div class="no-print mt-6 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden w-full">
+                        <details class="group w-full" open>
+                            <summary class="w-full p-3 sm:p-4 flex items-center justify-between font-black text-blue-900 cursor-pointer list-none hover:bg-slate-100 transition-colors text-xs outline-none select-none">
+                                <span class="flex items-center gap-2"><i data-lucide="key-round" class="w-4 h-4"></i> KUNCI & ANALISIS</span>
+                                <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180 text-slate-400"></i>
+                            </summary>
+                            <div class="p-4 bg-white border-t border-slate-100 space-y-4 w-full">
+                                <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-lg w-full">
+                                    <p class="text-[9px] font-black text-emerald-600 uppercase mb-1 tracking-widest">Solusi Benar</p>
+                                    <p class="font-bold text-emerald-950 text-sm break-words">${soal.kunci_jawaban}</p>
+                                </div>
+                                <div class="w-full">
+                                    <p class="text-[9px] font-black text-blue-500 uppercase mb-1 tracking-widest">Analisis Pedagogis / Pembahasan</p>
+                                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs text-slate-700 leading-relaxed break-words">${soal.pembahasan}</div>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </div>`;
+            }).join('');
+
+            return `
+            <div class="bg-white rounded-2xl sm:rounded-[2rem] shadow-xl border border-slate-200 overflow-hidden flex flex-col h-full animate-fade-in w-full">
+                ${headerHtml}
+                <div class="flex-grow bg-white w-full">
+                    ${soalListHtml}
+                </div>
+            </div>`;
+        }
+
+        function renderEmptyState() {
+            return `
+            <div class="h-full min-h-[300px] sm:min-h-[500px] glass-card rounded-2xl sm:rounded-[2.5rem] border-2 border-white/60 border-dashed flex flex-col items-center justify-center text-slate-500 p-8 text-center w-full">
+                <div class="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mb-6 shadow-inner"><i data-lucide="file-badge" class="w-10 h-10 text-blue-300"></i></div>
+                <h3 class="text-xl sm:text-2xl font-black text-blue-950 mb-2">Area Pratinjau SOAL</h3>
+                <p class="max-w-sm font-medium text-xs sm:text-sm text-slate-500 leading-relaxed">Pilih jenjang kelas (SD/SMP/SMA), tentukan jenis soal, dan target level kognitif di panel samping.</p>
+            </div>`;
+        }
+
+        window.onload = () => {             
+            const savedNama = safeGetStorage('genalpa_nama');
+            const savedInstansi = safeGetStorage('genalpa_instansi');
+            
+            if(savedNama) state.identity.nama = savedNama;
+            if(savedInstansi) state.identity.instansi = savedInstansi;
+            
+            updateTPs(); 
+            render(); 
+            validateForm();
+        };
+    </script>
+</body>
+</html>
